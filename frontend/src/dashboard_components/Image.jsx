@@ -219,7 +219,7 @@ const Image = ({ setHistoryUpdated, darkMode  }) => {
                                                     {/* Analysis Header */}
                                                     {(msg.title || msg.analysisType || msg.hasMath) && (
                                                         <div className="mb-4 pb-4 border-b border-gray-600">
-                                                            <div className="flex items-center justify-between mb-2">
+                                                            <div className="flex flex-col-reverse md:flex-row items-center justify-between mb-2">
                                                                 {msg.title && (
                                                                     <h3 className={`text-lg font-semibold ${darkMode ? 'text-white' : 'text-gray-800'}`}>
                                                                         {msg.title}
