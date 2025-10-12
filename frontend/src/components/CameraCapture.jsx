@@ -9,16 +9,53 @@ const CameraCapture = ({ onCapture, onClose, darkMode }) => {
     const [hasMultipleCameras, setHasMultipleCameras] = useState(false);
     const [error, setError] = useState(null);
     const [isCapturing, setIsCapturing] = useState(false);
+    const [retryCount, setRetryCount] = useState(0);
+    const [isMobile, setIsMobile] = useState(false);
     const videoRef = useRef(null);
 
-    // Check for available cameras
+    // Check for available cameras and permissions
     useEffect(() => {
-        navigator.mediaDevices.enumerateDevices()
-            .then(devices => {
+        const checkCameraSetup = async () => {
+            try {
+                // Detect mobile device
+                const mobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+                setIsMobile(mobile);
+
+                // Check if mediaDevices API is supported
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    setError("Camera not supported on this device or browser.");
+                    return;
+                }
+
+                // Check for available cameras
+                const devices = await navigator.mediaDevices.enumerateDevices();
                 const cameras = devices.filter(device => device.kind === 'videoinput');
                 setHasMultipleCameras(cameras.length > 1);
-            })
-            .catch(err => console.error("Error checking cameras:", err));
+
+                // Check permissions on mobile browsers
+                if (navigator.permissions) {
+                    try {
+                        const permission = await navigator.permissions.query({ name: 'camera' });
+                        console.log('Camera permission status:', permission.state);
+                        
+                        permission.onchange = () => {
+                            console.log('Camera permission changed to:', permission.state);
+                            if (permission.state === 'granted') {
+                                setError(null);
+                            } else if (permission.state === 'denied') {
+                                setError("Camera access denied. Please allow camera permissions in your browser settings.");
+                            }
+                        };
+                    } catch (permErr) {
+                        console.log('Permission API not supported:', permErr);
+                    }
+                }
+            } catch (err) {
+                console.error("Error checking camera setup:", err);
+            }
+        };
+
+        checkCameraSetup();
     }, []);
 
     const startCamera = async () => {
@@ -26,45 +63,125 @@ const CameraCapture = ({ onCapture, onClose, darkMode }) => {
             stream.getTracks().forEach(track => track.stop());
         }
 
+        // Check if we're on mobile
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+        
         try {
-            const constraints = {
-                video: {
-                    facingMode: facingMode,
-                    width: { ideal: 1920 },
-                    height: { ideal: 1080 }
-                }
-            };
+            // Progressive constraint strategy for mobile compatibility
+            const constraints = isMobile ? [
+                // First try: Mobile-optimized constraints
+                {
+                    video: {
+                        facingMode: facingMode,
+                        width: { ideal: 1280, max: 1920 },
+                        height: { ideal: 720, max: 1080 },
+                        frameRate: { ideal: 30, max: 60 }
+                    }
+                },
+                // Second try: Simpler constraints
+                {
+                    video: {
+                        facingMode: facingMode,
+                        width: { ideal: 640 },
+                        height: { ideal: 480 }
+                    }
+                },
+                // Third try: Basic constraints
+                {
+                    video: {
+                        facingMode: facingMode
+                    }
+                },
+                // Final fallback: Any camera
+                { video: true }
+            ] : [
+                // Desktop constraints
+                {
+                    video: {
+                        facingMode: facingMode,
+                        width: { ideal: 1920 },
+                        height: { ideal: 1080 }
+                    }
+                },
+                // Fallback
+                { video: true }
+            ];
 
-            const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+            let mediaStream = null;
+            let lastError = null;
+
+            // Try each constraint set until one works
+            for (const constraint of constraints) {
+                try {
+                    console.log('Trying camera constraint:', constraint);
+                    mediaStream = await navigator.mediaDevices.getUserMedia(constraint);
+                    console.log('Camera access successful with constraint:', constraint);
+                    break;
+                } catch (err) {
+                    console.log('Constraint failed:', constraint, err.message);
+                    lastError = err;
+                    continue;
+                }
+            }
+
+            if (!mediaStream) {
+                throw lastError || new Error('All camera constraints failed');
+            }
+
             setStream(mediaStream);
+            setError(null);
             
             if (videoRef.current) {
                 videoRef.current.srcObject = mediaStream;
+                
+                // Enhanced video setup for mobile
+                videoRef.current.setAttribute('playsinline', 'true');
+                videoRef.current.setAttribute('webkit-playsinline', 'true');
+                
                 // Wait for video to be ready
-                await new Promise((resolve) => {
+                await new Promise((resolve, reject) => {
+                    const timeout = setTimeout(() => {
+                        reject(new Error('Video loading timeout'));
+                    }, 10000); // 10 second timeout
+
                     videoRef.current.onloadedmetadata = () => {
+                        clearTimeout(timeout);
                         resolve();
                     };
+
+                    videoRef.current.onerror = () => {
+                        clearTimeout(timeout);
+                        reject(new Error('Video loading error'));
+                    };
                 });
-                await videoRef.current.play();
+                
+                try {
+                    await videoRef.current.play();
+                    console.log('Video playback started successfully');
+                } catch (playErr) {
+                    console.warn('Video play() failed, but stream might still work:', playErr);
+                    // Don't throw here, the stream might still work
+                }
             }
         } catch (err) {
             console.error("Error accessing camera:", err);
-            setError("Failed to access camera. Please check permissions.");
-            // Fallback to any available camera if specific mode fails
-            try {
-                const mediaStream = await navigator.mediaDevices.getUserMedia({
-                    video: true
-                });
-                setStream(mediaStream);
-                setError(null);
-                if (videoRef.current) {
-                    videoRef.current.srcObject = mediaStream;
-                }
-            } catch (fallbackErr) {
-                console.error("Camera access completely failed:", fallbackErr);
-                setError("Camera access denied. Please allow camera permissions and try again.");
+            
+            // Enhanced error messages for different scenarios
+            let errorMessage = "Failed to access camera.";
+            
+            if (err.name === 'NotAllowedError') {
+                errorMessage = "Camera access denied. Please allow camera permissions in your browser settings and refresh the page.";
+            } else if (err.name === 'NotFoundError') {
+                errorMessage = "No camera found on this device.";
+            } else if (err.name === 'NotReadableError') {
+                errorMessage = "Camera is being used by another application. Please close other camera apps and try again.";
+            } else if (err.name === 'OverconstrainedError') {
+                errorMessage = "Camera constraints not supported. Trying fallback mode...";
+            } else if (err.message === 'Video loading timeout') {
+                errorMessage = "Camera is taking too long to start. Please try again.";
             }
+            
+            setError(errorMessage);
         }
     };
 
@@ -78,6 +195,12 @@ const CameraCapture = ({ onCapture, onClose, darkMode }) => {
     const switchCamera = async () => {
         await stopCamera();
         setFacingMode(prev => prev === 'user' ? 'environment' : 'user');
+    };
+
+    const retryCamera = async () => {
+        setError(null);
+        setRetryCount(prev => prev + 1);
+        await startCamera();
     };
 
     const capturePhoto = async () => {
@@ -142,14 +265,47 @@ const CameraCapture = ({ onCapture, onClose, darkMode }) => {
                 {/* Error Display */}
                 {error && (
                     <div className="absolute top-4 left-4 right-4 z-20 bg-red-500 text-white p-4 rounded-lg shadow-lg">
-                        <div className="flex items-center justify-between">
-                            <span className="text-sm">{error}</span>
-                            <button
-                                onClick={() => setError(null)}
-                                className="ml-4 text-white hover:text-gray-200"
-                            >
-                                <IoClose className="text-xl" />
-                            </button>
+                        <div className="space-y-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-medium">{error}</span>
+                                <button
+                                    onClick={() => setError(null)}
+                                    className="ml-4 text-white hover:text-gray-200"
+                                >
+                                    <IoClose className="text-xl" />
+                                </button>
+                            </div>
+                            
+                            {/* Mobile-specific guidance */}
+                            {isMobile && error.includes('denied') && (
+                                <div className="text-xs bg-red-600 p-2 rounded">
+                                    <p className="font-medium mb-1">Mobile Camera Access Tips:</p>
+                                    <ul className="space-y-1 text-xs">
+                                        <li>• Tap the camera icon in your browser's address bar</li>
+                                        <li>• Select "Allow" for camera permissions</li>
+                                        <li>• Refresh the page after granting permission</li>
+                                        <li>• Make sure no other apps are using the camera</li>
+                                    </ul>
+                                </div>
+                            )}
+                            
+                            {/* Retry button */}
+                            <div className="flex gap-2">
+                                <button
+                                    onClick={retryCamera}
+                                    className="px-3 py-1 bg-white text-red-500 rounded text-xs font-medium hover:bg-gray-100"
+                                >
+                                    Retry ({retryCount}/3)
+                                </button>
+                                {isMobile && (
+                                    <button
+                                        onClick={() => window.location.reload()}
+                                        className="px-3 py-1 bg-white text-red-500 rounded text-xs font-medium hover:bg-gray-100"
+                                    >
+                                        Refresh Page
+                                    </button>
+                                )}
+                            </div>
                         </div>
                     </div>
                 )}
@@ -179,7 +335,11 @@ const CameraCapture = ({ onCapture, onClose, darkMode }) => {
                     autoPlay
                     playsInline
                     muted
+                    controls={false}
                     className={`h-full w-full object-cover ${facingMode === 'user' ? 'scale-x-[-1]' : ''}`}
+                    style={{
+                        transform: facingMode === 'user' ? 'scaleX(-1)' : 'none'
+                    }}
                 />
 
                 {/* Camera Status */}
@@ -214,8 +374,15 @@ const CameraCapture = ({ onCapture, onClose, darkMode }) => {
                 {/* Instructions */}
                 <div className="absolute bottom-20 left-0 right-0 text-center">
                     <p className="text-white bg-black/50 px-4 py-2 rounded-lg text-sm">
-                        {isCapturing ? 'Capturing...' : 'Tap the camera button to take a photo'}
+                        {isCapturing ? 'Capturing...' : 
+                         error ? 'Camera access issue - see error above' :
+                         'Tap the camera button to take a photo'}
                     </p>
+                    {isMobile && !error && (
+                        <p className="text-white bg-black/30 px-4 py-1 rounded-lg text-xs mt-2">
+                            Make sure camera permissions are allowed
+                        </p>
+                    )}
                 </div>
             </div>
         </div>
