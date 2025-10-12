@@ -58,7 +58,15 @@ IMPORTANT: Respond EXACTLY in this JSON format (no additional text, no markdown)
   "title": "Brief descriptive title (max 50 characters)",
   "content": "Detailed analysis and explanation of the image content",
   "hasMath": true/false,
-  "analysisType": "mathematical" or "general" or "educational"
+  "analysisType": "mathematical" or "general" or "educational",
+  "learningResources": [
+    {
+      "title": "Resource title",
+      "description": "Brief description of what this resource covers",
+      "url": "https://example.com",
+      "type": "video" or "article" or "tutorial" or "course" or "practice"
+    }
+  ]
 }
 
 ANALYSIS GUIDELINES:
@@ -70,7 +78,7 @@ ANALYSIS GUIDELINES:
      - Provide step-by-step solutions
      - Explain each step clearly
      - Include relevant formulas and concepts
-     - Suggest learning resources
+     - Provide 3-5 high-quality learning resources (Khan Academy, Coursera, YouTube tutorials, practice problems, etc.)
    - Set "hasMath": true and "analysisType": "mathematical"
 
 3. **General Educational Content**:
@@ -78,12 +86,14 @@ ANALYSIS GUIDELINES:
      - Explain the concepts shown
      - Provide context and applications
      - Suggest related topics for deeper learning
+     - Provide 3-5 relevant learning resources (educational websites, textbooks, courses, etc.)
    - Set "hasMath": false and "analysisType": "educational"
 
 4. **General Content**:
    - If no specific educational content:
      - Describe what you see objectively
      - Provide context if possible
+     - Suggest 2-3 general learning resources if applicable
    - Set "hasMath": false and "analysisType": "general"
 
 5. **Content Structure**:
@@ -92,12 +102,20 @@ ANALYSIS GUIDELINES:
    - Provide practical examples where relevant
    - Suggest follow-up learning topics
 
+6. **Learning Resources Guidelines**:
+   - Provide 3-5 high-quality, relevant learning resources
+   - Include diverse resource types (videos, articles, tutorials, courses, practice)
+   - Use real, accessible URLs when possible
+   - Focus on reputable educational sources (Khan Academy, Coursera, MIT OpenCourseWare, etc.)
+   - Include resources for different learning levels (beginner, intermediate, advanced)
+
 RESPONSE REQUIREMENTS:
 - Title should be descriptive and under 50 characters
 - Content should be comprehensive and educational
 - Use proper mathematical notation when applicable
 - Be encouraging and supportive in tone
 - Focus on learning and understanding
+- Always include relevant learning resources for deeper study
 
 Analyze the provided image and respond with the JSON format above.`;
 
@@ -131,11 +149,19 @@ Analyze the provided image and respond with the JSON format above.`;
             throw new Error('Invalid response structure from AI');
         }
 
+        // Ensure learningResources is an array
+        const learningResources = Array.isArray(parsedResponse.learningResources) 
+            ? parsedResponse.learningResources.filter(resource => 
+                resource && resource.title && resource.description
+              )
+            : [];
+
         return {
             title: parsedResponse.title.trim().substring(0, 50), // Ensure title is under 50 chars
             content: parsedResponse.content.trim(),
             hasMath: parsedResponse.hasMath || false,
-            analysisType: parsedResponse.analysisType || 'general'
+            analysisType: parsedResponse.analysisType || 'general',
+            learningResources: learningResources
         };
 
     } catch (error) {
@@ -158,7 +184,8 @@ function parseImageAnalysisFallback(responseText) {
         title: 'Image Analysis',
         content: '',
         hasMath: false,
-        analysisType: 'general'
+        analysisType: 'general',
+        learningResources: []
     };
 
     // Extract title
@@ -177,9 +204,110 @@ function parseImageAnalysisFallback(responseText) {
         sections.analysisType = 'mathematical';
     }
 
+    // Try to extract learning resources from the content
+    const resourcePatterns = [
+        /(?:Resources?|Learning|Study)\s*[:\-]?\s*\n?([\s\S]*?)(?:\n\n|\n[A-Z]|$)/i,
+        /(?:For more|Additional|Further)\s*(?:learning|study|information)\s*[:\-]?\s*\n?([\s\S]*?)(?:\n\n|\n[A-Z]|$)/i
+    ];
+
+    for (const pattern of resourcePatterns) {
+        const match = content.match(pattern);
+        if (match) {
+            const resourceText = match[1];
+            // Try to parse resources from the text
+            const resources = parseResourcesFromText(resourceText);
+            if (resources.length > 0) {
+                sections.learningResources = resources;
+                // Remove the resources section from content to avoid duplication
+                content = content.replace(pattern, '').trim();
+                break;
+            }
+        }
+    }
+
     sections.content = content || 'I can see the image, but I need more context to provide a detailed analysis. Could you provide more information about what you\'d like me to focus on?';
 
+    // If no resources found, add some default educational resources
+    if (sections.learningResources.length === 0) {
+        sections.learningResources = [
+            {
+                title: "Khan Academy - Math Resources",
+                description: "Free online math tutorials and practice problems",
+                url: "https://www.khanacademy.org/math",
+                type: "tutorial"
+            },
+            {
+                title: "Coursera - Online Courses",
+                description: "University-level courses on various subjects",
+                url: "https://www.coursera.org",
+                type: "course"
+            }
+        ];
+    }
+
     return sections;
+}
+
+// Helper function to parse resources from text
+function parseResourcesFromText(text) {
+    const resources = [];
+    const lines = text.split('\n').filter(line => line.trim());
+    
+    for (const line of lines) {
+        // Try to match various resource formats
+        const patterns = [
+            // Format: "• Title: Description (URL)"
+            /[•\-]\s*([^:]+):\s*([^(]+)\s*\(([^)]+)\)/,
+            // Format: "• Title - Description"
+            /[•\-]\s*([^-\n]+)\s*-\s*([^\n]+)/,
+            // Format: "Title (URL): Description"
+            /([^(]+)\s*\(([^)]+)\):\s*(.+)/,
+            // Format: "Title: URL"
+            /([^:]+):\s*(https?:\/\/[^\s]+)/
+        ];
+
+        for (const pattern of patterns) {
+            const match = line.trim().match(pattern);
+            if (match) {
+                let title, description, url, type = 'article';
+                
+                if (pattern === patterns[0] || pattern === patterns[2]) {
+                    // Format with URL
+                    title = match[1].trim();
+                    description = match[2].trim();
+                    url = match[3].trim();
+                } else if (pattern === patterns[1]) {
+                    // Format without URL
+                    title = match[1].trim();
+                    description = match[2].trim();
+                    url = null;
+                } else if (pattern === patterns[3]) {
+                    // Simple format
+                    title = match[1].trim();
+                    description = 'Educational resource';
+                    url = match[2].trim();
+                }
+
+                // Determine resource type based on title or URL
+                if (title.toLowerCase().includes('video') || (url && url.includes('youtube'))) {
+                    type = 'video';
+                } else if (title.toLowerCase().includes('course')) {
+                    type = 'course';
+                } else if (title.toLowerCase().includes('practice') || title.toLowerCase().includes('exercise')) {
+                    type = 'practice';
+                } else if (title.toLowerCase().includes('tutorial')) {
+                    type = 'tutorial';
+                }
+
+                if (title && description) {
+                    resources.push({ title, description, url, type });
+                }
+                break;
+            }
+        }
+    }
+    
+    return resources.slice(0, 5); // Limit to 5 resources
 }
 
 // Enhanced fallback for image analysis
@@ -201,7 +329,27 @@ function generateImageAnalysisFallback() {
 
 I'm here to help with educational content analysis, so please try again when the issue is resolved.`,
         hasMath: false,
-        analysisType: 'general'
+        analysisType: 'general',
+        learningResources: [
+            {
+                title: "Khan Academy - Math Help",
+                description: "Free online math tutorials and practice problems",
+                url: "https://www.khanacademy.org/math",
+                type: "tutorial"
+            },
+            {
+                title: "Wolfram Alpha - Computational Intelligence",
+                description: "Step-by-step solutions for math problems",
+                url: "https://www.wolframalpha.com",
+                type: "practice"
+            },
+            {
+                title: "Coursera - Online Courses",
+                description: "University-level courses on various subjects",
+                url: "https://www.coursera.org",
+                type: "course"
+            }
+        ]
     };
 }
 

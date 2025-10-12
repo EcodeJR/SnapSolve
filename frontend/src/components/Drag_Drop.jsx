@@ -10,6 +10,7 @@ const Drag_Drop = ({ handleClick, darkMode }) => {
   const [images, setImages] = useState([]);
   const [dragging, setDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
 
   const handleDragOver = (e) => {
     e.preventDefault();
@@ -137,12 +138,30 @@ const Drag_Drop = ({ handleClick, darkMode }) => {
             </div>
           ) : (
             <button
-              onClick={() => handleClick(images)}
-              className="flex items-center gap-2 px-8 py-4 bg-green-500 hover:bg-green-600 
-              text-white rounded-xl transition-all duration-300 hover:shadow-lg hover:scale-105"
+              onClick={() => {
+                setIsProcessing(true);
+                handleClick(images);
+                // Reset processing state after a short delay
+                setTimeout(() => setIsProcessing(false), 1000);
+              }}
+              disabled={isProcessing}
+              className={`flex items-center gap-2 px-8 py-4 rounded-xl transition-all duration-300 ${
+                isProcessing
+                  ? 'bg-gray-400 cursor-not-allowed'
+                  : 'bg-green-500 hover:bg-green-600 hover:shadow-lg hover:scale-105'
+              } text-white`}
             >
-              <span className="font-medium">Send Image</span>
-              <IoSend className="text-xl" />
+              {isProcessing ? (
+                <>
+                  <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                  <span className="font-medium">Processing...</span>
+                </>
+              ) : (
+                <>
+                  <span className="font-medium">Send Image</span>
+                  <IoSend className="text-xl" />
+                </>
+              )}
             </button>
           )}
         </div>

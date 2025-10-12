@@ -88,10 +88,19 @@ router.post("/image", authenticateOptional, upload.single("image"), async (req, 
 
     try {
         const base64Image = imageFile.buffer.toString("base64");
-        const { title, content } = await ImagePrompt(base64Image);
+        const { title, content, hasMath, analysisType, learningResources } = await ImagePrompt(base64Image);
+
+        // Enhanced response object
+        const responseData = {
+            botResponse: content,
+            title: title,
+            hasMath: hasMath || false,
+            analysisType: analysisType || 'general',
+            learningResources: learningResources || []
+        };
 
         if (!userId) {
-            return res.json({ botResponse: content, title });
+            return res.json(responseData);
         }
 
         const db = await connectToDatabase();
@@ -102,11 +111,15 @@ router.post("/image", authenticateOptional, upload.single("image"), async (req, 
         const solutionCollection = db.collection("Solutions");
         const insertResult = await solutionCollection.insertOne(solution);
 
-        // In the image route
+        // Enhanced message object with all metadata
         const newMessage = {
             _id: new ObjectId(),
             message: title, // Use the extracted title here
             botResponse: content,
+            title: title,
+            hasMath: hasMath || false,
+            analysisType: analysisType || 'general',
+            learningResources: learningResources || [],
             imageId: insertResult.insertedId,
             timestamp: new Date(),
             type: 'image',
@@ -120,7 +133,7 @@ router.post("/image", authenticateOptional, upload.single("image"), async (req, 
         );
         // console.log("Chat history updated");
 
-        res.json({ botResponse: content, title });
+        res.json(responseData);
     } catch (error) {
         console.error("Image Error:", error.message);
         res.status(500).json({ error: "Error processing image. Try Again" });
