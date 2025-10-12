@@ -33,8 +33,23 @@ useEffect(() => {
         
         try {
             const response = await analyze.analyzeText(text);
-            setAnalysis(response);
-            setHistoryUpdated(prev => !prev); // Trigger history update
+            
+            // Handle enhanced response structure
+            if (response.correctedText && response.suggestions) {
+                setAnalysis({
+                    correctedText: response.correctedText,
+                    suggestions: response.suggestions,
+                    overallScore: response.overallScore || 85,
+                    categories: response.categories || {
+                        grammar: "Good",
+                        clarity: "Good",
+                        style: "Good"
+                    }
+                });
+                setHistoryUpdated(prev => !prev); // Trigger history update
+            } else {
+                throw new Error('Invalid response format received from server');
+            }
         } catch (error) {
             console.error('Error:', error);
             setError(error.message || 'Failed to analyze text');
@@ -144,6 +159,35 @@ useEffect(() => {
                         </div>
                     ) : analysis && (
             <div className="space-y-8">
+                {/* Analysis Overview */}
+                {analysis.overallScore && (
+                    <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-xl p-6 shadow-sm`}>
+                        <h3 className={`text-xl font-bold mb-4 ${darkMode ? 'text-white' : 'text-gray-800'}`}>
+                            Analysis Overview
+                        </h3>
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div className="text-center">
+                                <div className={`text-3xl font-bold ${darkMode ? 'text-blue-400' : 'text-blue-600'}`}>
+                                    {analysis.overallScore}%
+                                </div>
+                                <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
+                                    Overall Score
+                                </div>
+                            </div>
+                            {analysis.categories && Object.entries(analysis.categories).map(([category, feedback]) => (
+                                <div key={category} className="text-center">
+                                    <div className={`text-lg font-semibold capitalize ${darkMode ? 'text-white' : 'text-gray-800'}`}>
+                                        {category}
+                                    </div>
+                                    <div className={`text-sm ${darkMode ? 'text-gray-400' : 'text-gray-600'}`}>
+                                        {feedback}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Corrected Text */}
                 <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-xl p-6 shadow-sm`}>
                     <div className="flex items-center justify-between mb-4">
@@ -190,21 +234,27 @@ useEffect(() => {
                     />
                 </div>
 
-                            {/* Suggestions */}
-                            <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-xl p-6 shadow-sm`}>
-                                <h3 className={`text-2xl font-bold mb-4 ${darkMode ? 'text-white' : 'text-gray-800'}`}>
-                                    Suggestions
-                                </h3>
-                                <ul className="space-y-2">
-                                    {analysis.suggestions.map((suggestion, i) => (
-                                        <li key={i} className={`flex items-start gap-2 ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
-                                            <span className="mt-1.5 w-2 h-2 bg-blue-500 rounded-full flex-shrink-0"/>
-                                            <span>{suggestion}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </div>
+                {/* Suggestions */}
+                <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} rounded-xl p-6 shadow-sm`}>
+                    <h3 className={`text-2xl font-bold mb-4 ${darkMode ? 'text-white' : 'text-gray-800'}`}>
+                        Suggestions for Improvement
+                    </h3>
+                    {analysis.suggestions && analysis.suggestions.length > 0 ? (
+                        <ul className="space-y-3">
+                            {analysis.suggestions.map((suggestion, i) => (
+                                <li key={i} className={`flex items-start gap-3 ${darkMode ? 'text-gray-300' : 'text-gray-600'}`}>
+                                    <span className="mt-1.5 w-2 h-2 bg-blue-500 rounded-full flex-shrink-0"/>
+                                    <span className="leading-relaxed">{suggestion}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <div className={`${darkMode ? 'text-gray-400' : 'text-gray-600'} italic`}>
+                            No specific suggestions needed. Your text is well-written!
                         </div>
+                    )}
+                </div>
+            </div>
                     )}
                 </div>
             </div>

@@ -16,6 +16,7 @@ const secretKey = process.env.JWT_SECRET_KEY || 'your_secret_key';
 const { StudyGuide } = require("../models/StudyGuide");
 
 const Document = require("../models/Document");
+const Solution = require("../models/Solution");
 
 router.get('/', (req, res) => {
     res.send("server is running...");
@@ -95,21 +96,18 @@ router.post("/image", authenticateOptional, upload.single("image"), async (req, 
 
         const db = await connectToDatabase();
         const chatCollection = db.collection("Chat_History");
-        const imagesCollection = db.collection("Images");
-
-        const imageDocument = await imagesCollection.insertOne({
-            userId,
-            image: base64Image,
-            mimeType: "image/jpeg",
-            createdAt: new Date(),
-        });
+        
+        // Create a new Solution document
+        const solution = new Solution(userId, base64Image);
+        const solutionCollection = db.collection("Solutions");
+        const insertResult = await solutionCollection.insertOne(solution);
 
         // In the image route
         const newMessage = {
             _id: new ObjectId(),
             message: title, // Use the extracted title here
             botResponse: content,
-            imageId: imageDocument.insertedId,
+            imageId: insertResult.insertedId,
             timestamp: new Date(),
             type: 'image',
             createdAt: new Date()
@@ -333,6 +331,9 @@ router.get('/analysis-history', authenticateOptional, async (req, res) => {
         }
 
         const db = await connectToDatabase();
+        if (!db) {
+            throw new Error('Failed to connect to database');
+        }
         const documentsCollection = db.collection('Documents');
         const history = await documentsCollection
             .find({ userId: new ObjectId(req.userId) })
@@ -354,6 +355,9 @@ router.delete('/delete-analysis/:analysisId', authenticateOptional, async (req, 
         }
 
         const db = await connectToDatabase();
+        if (!db) {
+            throw new Error('Failed to connect to database');
+        }
         const documentsCollection = db.collection('Documents');
         
         const result = await documentsCollection.deleteOne({
@@ -380,6 +384,9 @@ router.get('/study-guide-history', authenticateOptional, async (req, res) => {
         }
 
         const db = await connectToDatabase();
+        if (!db) {
+            throw new Error('Failed to connect to database');
+        }
         const studyGuidesCollection = db.collection('StudyGuides');
         const history = await studyGuidesCollection
             .find({ userId: new ObjectId(req.userId) })
@@ -401,6 +408,9 @@ router.delete('/delete-guide/:guideId', authenticateOptional, async (req, res) =
         }
 
         const db = await connectToDatabase();
+        if (!db) {
+            throw new Error('Failed to connect to database');
+        }
         const studyGuidesCollection = db.collection('StudyGuides');
         
         const result = await studyGuidesCollection.deleteOne({

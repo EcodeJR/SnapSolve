@@ -36,17 +36,19 @@ const handleSubmit = async (e) => {
     try {
         const response = await studyGuide.generateGuide(topic);
         
-        // Validate response content
+        // Validate response content with enhanced error handling
         if (!response.guide || 
             !response.guide.studyNotes || 
             !response.guide.resources || 
             !response.guide.quiz) {
-            throw new Error('Invalid study guide format received');
+            throw new Error('Invalid study guide format received from server');
         }
 
-        // Check if we got the fallback content
+        // Check if we got the fallback content and provide better user feedback
         if (response.guide.studyNotes.includes("I apologize, but I couldn't generate")) {
-            setError("Could not generate a complete study guide. Please try being more specific with your topic.");
+            setError("Could not generate a complete study guide. Please try being more specific with your topic or check your connection.");
+        } else if (response.guide.studyNotes.includes("I apologize, but I encountered an issue")) {
+            setError("There was an issue generating the study guide. Please try again with a different topic or check your connection.");
         }
 
         setGuide(response.guide);

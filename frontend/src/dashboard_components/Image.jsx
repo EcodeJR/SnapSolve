@@ -122,12 +122,23 @@ const Image = ({ setHistoryUpdated, darkMode  }) => {
 
             const data = await image.uploadImage(formData);
             
+            // Handle enhanced response structure
+            const responseData = {
+                botResponse: data.botResponse || data.content || 'Analysis completed',
+                title: data.title || 'Image Analysis',
+                hasMath: data.hasMath || false,
+                analysisType: data.analysisType || 'general'
+            };
+            
             // Update bot's response and reset loading
             setConversation(prev => {
                 const updated = [...prev];
                 updated[updated.length - 1] = {
                     ...updated[updated.length - 1],
-                    botResponse: formatText(data.botResponse),
+                    botResponse: formatText(responseData.botResponse),
+                    title: responseData.title,
+                    hasMath: responseData.hasMath,
+                    analysisType: responseData.analysisType
                 };
                 return updated;
             });
@@ -203,6 +214,42 @@ const Image = ({ setHistoryUpdated, darkMode  }) => {
                                                 </div>
                                             ) : (
                                                 <div className={`${darkMode ? 'bg-gray-800' : 'bg-white'} p-6 rounded-2xl shadow-sm max-w-[80%]`}>
+                                                    {/* Analysis Header */}
+                                                    {(msg.title || msg.analysisType || msg.hasMath) && (
+                                                        <div className="mb-4 pb-4 border-b border-gray-600">
+                                                            <div className="flex items-center justify-between mb-2">
+                                                                {msg.title && (
+                                                                    <h3 className={`text-lg font-semibold ${darkMode ? 'text-white' : 'text-gray-800'}`}>
+                                                                        {msg.title}
+                                                                    </h3>
+                                                                )}
+                                                                <div className="flex items-center gap-2">
+                                                                    {msg.hasMath && (
+                                                                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                                                            darkMode 
+                                                                                ? 'bg-green-900/30 text-green-400 border border-green-800' 
+                                                                                : 'bg-green-100 text-green-700 border border-green-200'
+                                                                        }`}>
+                                                                            📐 Mathematical
+                                                                        </span>
+                                                                    )}
+                                                                    {msg.analysisType && msg.analysisType !== 'general' && (
+                                                                        <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                                                                            darkMode 
+                                                                                ? 'bg-blue-900/30 text-blue-400 border border-blue-800' 
+                                                                                : 'bg-blue-100 text-blue-700 border border-blue-200'
+                                                                        }`}>
+                                                                            {msg.analysisType === 'mathematical' ? '🧮 Math Problem' : 
+                                                                             msg.analysisType === 'educational' ? '📚 Educational' : 
+                                                                             '📄 ' + msg.analysisType.charAt(0).toUpperCase() + msg.analysisType.slice(1)}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                    
+                                                    {/* Analysis Content */}
                                                     <div 
                                                         className={`prose prose-lg ${darkMode ? 'prose-invert text-gray-300' : 'prose-blue text-gray-700'} max-w-none`}
                                                         dangerouslySetInnerHTML={{ __html: msg.botResponse }}
