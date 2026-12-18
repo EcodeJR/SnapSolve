@@ -1335,6 +1335,60 @@ code {
     padding: 15px 18px;
   }
 }
+.email-composer {
+  width: min(760px, calc(100% - 32px));
+}
+.email-composer > form {
+  margin-top: 24px;
+}
+.email-review {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.email-review iframe {
+  display: block;
+  width: 100%;
+  height: 490px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--canvas);
+  margin-bottom: 24px;
+}
+.email-review .notice {
+  flex-wrap: wrap;
+}
+.campaign-padding {
+  padding: 20px 24px 0;
+}
+.campaign-live {
+  padding: 18px 24px;
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--soft);
+}
+.campaign-live strong {
+  font-size: 0.8rem;
+}
+.campaign-live small {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+}
+.campaign-actions {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 700px) {
+  .campaign-live {
+    flex-wrap: wrap;
+  }
+  .email-review iframe {
+    height: 440px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -14,6 +14,9 @@ Requested scope: an independently deployable admin frontend in root `admin`, bac
 - [x] AI provider metrics, token totals, job statuses, failures and shared quota display.
 - [x] Live generation/signup/maintenance controls, validated model override and daily quota editing.
 - [x] Email configuration status, individual service-email composition, self-test and delivery-attempt metadata.
+- [x] Shared branded email template for recovery, verification, support and admin messages, with original embedded logo, dark-red styling, action buttons and plain-text fallback.
+- [x] Audience email composer with live recipient count, exact template preview, owner password confirmation and all-account/learner/staff audiences.
+- [x] Persistent, deduplicated recipient queue with private deliveries, progress counts, pause/resume/cancel, eligibility rechecks and protection against duplicate or uncertain retries.
 - [x] Persistent support inbox, ticket reading, replies, status updates and internal notes.
 - [x] Private-content metadata inventories and public share revocation.
 - [x] Classroom metadata inventory with enforced pause/restore behavior.
@@ -22,8 +25,8 @@ Requested scope: an independently deployable admin frontend in root `admin`, bac
 - [x] TTL retention for metrics, delivery attempts, support and errors; updated learner privacy notice.
 - [x] Deployment, role, recovery, retention and operator documentation in `admin/README.md`.
 - [x] Admin and learner frontend lint and production builds pass.
-- [x] Full backend suite passes: 50 tests, including 12 admin integration/security tests, using an isolated temporary database.
-- [x] Admin browser suite passes: 14 desktop/mobile workflows, with accessibility and overflow checks on every admin route plus mobile navigation.
+- [x] Full backend suite passes: 58 tests, including 17 admin/email integration/security tests, using an isolated temporary database. The final recipient-cutoff change also passes the targeted 17-test suite.
+- [x] Admin browser workflows verified: 16 desktop/mobile cases, with accessibility and overflow checks on every admin route, mobile navigation, and branded audience previews/queue completion. The 14 existing cases passed in the full run; both corrected audience cases passed in the targeted rerun.
 - [x] Original logo bytes and deployment proxy configuration verified; desktop/mobile screenshots saved under `docs/screenshots/admin-*` using synthetic fixture data.
 
 Deployment-specific follow-through remains explicit:

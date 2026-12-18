@@ -1,4 +1,6 @@
-require("dotenv").config();
+require("dotenv").config({
+  path: require("node:path").resolve(__dirname, "../.env"),
+});
 const {
   connectToDatabase,
   closeDatabase,
@@ -8,17 +10,18 @@ async function run() {
   const args = process.argv.slice(2),
     value = (flag) => args[args.indexOf(flag) + 1];
   const address = args.includes("--email")
-    ? value("--email").trim().toLowerCase()
+    ? (value("--email") || "").trim().toLowerCase()
     : "";
-  if (
-    !address ||
-    !args.includes("--database") ||
-    value("--database") !== process.env.MONGODB_DB
-  )
+  if (!address || address.startsWith("--"))
     throw new Error(
-      "Usage: node scripts/admin-access.js --email YOUR_ACCOUNT --database EXACT_MONGODB_DB [--apply]",
+      "Usage: node scripts/admin-access.js --email YOUR_ACCOUNT [--apply]",
     );
   const db = await connectToDatabase();
+  if (args.includes("--database") && value("--database") !== db.databaseName)
+    throw new Error(
+      "The optional --database value does not match the configured backend database.",
+    );
+  console.info("Using configured backend database: " + db.databaseName);
   const user = await db
     .collection("users")
     .findOne({ $or: [{ normalizedEmail: address }, { email: address }] });
@@ -31,15 +34,13 @@ async function run() {
     return;
   }
   await ensureIndexes(db);
-  const audit = await db
-    .collection("adminAudit")
-    .insertOne({
-      actor: "bootstrap-cli",
-      action: "team.bootstrap",
-      target: String(user._id),
-      status: "pending",
-      createdAt: new Date(),
-    });
+  const audit = await db.collection("adminAudit").insertOne({
+    actor: "bootstrap-cli",
+    action: "team.bootstrap",
+    target: String(user._id),
+    status: "pending",
+    createdAt: new Date(),
+  });
   await db
     .collection("users")
     .updateOne({ _id: user._id }, { $set: { adminRole: "owner" } });

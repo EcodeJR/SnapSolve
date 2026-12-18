@@ -1,18 +1,17 @@
 const nodemailer = require("nodemailer");
 const { AppError } = require("./core");
+const { renderEmail, logo } = require("./email-template");
 async function sendMail(options) {
   const db = require("./operations").context.getStore()?.db;
   let event;
   if (db)
-    event = await db
-      .collection("mailEvents")
-      .insertOne({
-        to: options.to,
-        subject: options.subject,
-        status: "pending",
-        createdAt: new Date(),
-        expiresAt: new Date(Date.now() + 30 * 86400000),
-      });
+    event = await db.collection("mailEvents").insertOne({
+      to: options.to,
+      subject: options.subject,
+      status: "pending",
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + 30 * 86400000),
+    });
   try {
     if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS)
       throw new AppError(
@@ -28,7 +27,17 @@ async function sendMail(options) {
     });
     const result = await transport.sendMail({
       ...options,
-      from: process.env.EMAIL_USER,
+      ...renderEmail(options),
+      from: { name: "SnapSolve", address: process.env.EMAIL_USER },
+      attachments: [
+        {
+          filename: "snapsolve-logo.png",
+          content: logo,
+          cid: "snapsolve-brand-logo",
+          contentType: "image/png",
+          contentDisposition: "inline",
+        },
+      ],
     });
     if (result.rejected?.length)
       throw new AppError(
@@ -42,17 +51,15 @@ async function sendMail(options) {
         .updateOne({ _id: event.insertedId }, { $set: { status: "accepted" } });
   } catch (error) {
     if (event)
-      await db
-        .collection("mailEvents")
-        .updateOne(
-          { _id: event.insertedId },
-          {
-            $set: {
-              status: "failed",
-              code: error instanceof AppError ? error.code : "MAIL_PROVIDER",
-            },
+      await db.collection("mailEvents").updateOne(
+        { _id: event.insertedId },
+        {
+          $set: {
+            status: "failed",
+            code: error instanceof AppError ? error.code : "MAIL_PROVIDER",
           },
-        );
+        },
+      );
     if (error instanceof AppError) throw error;
     throw new AppError(
       502,

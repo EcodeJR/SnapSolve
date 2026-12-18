@@ -173,6 +173,10 @@ module.exports = function authRoutes(db) {
         await sendMail({
           to: user.email,
           subject: "Reset your SnapSolve password",
+          action: {
+            label: "Reset my password",
+            url: base + "/reset-password/" + token,
+          },
           text:
             "Use this one-time link within one hour: " +
             base +
@@ -254,6 +258,10 @@ module.exports = function authRoutes(db) {
       await sendMail({
         to: user.email,
         subject: "Verify your SnapSolve email",
+        action: {
+          label: "Verify my email",
+          url: base + "/verify-email/" + token,
+        },
         text: "Verify within 24 hours: " + base + "/verify-email/" + token,
       });
       res.json({ message: "Verification email sent." });

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const request = require("supertest");
 const bcrypt = require("bcryptjs");
 const { MongoMemoryServer } = require("mongodb-memory-server");
-const { MongoClient } = require("mongodb");
+const { MongoClient, ObjectId } = require("mongodb");
 const { createApp } = require("../app");
 const { ensureIndexes } = require("../db/mongodb");
 const { hash } = require("../lib/core");
@@ -409,4 +409,235 @@ test("server errors are sanitized and global quota edits are enforced", async ()
     .set("Idempotency-Key", "test-checked-request-key-0002")
     .send({ problem: "x+1=2" })
     .expect(429);
+});
+test("all outgoing mail uses the escaped branded HTML template, inline original logo and text fallback", async () => {
+  const nodemailer = require("nodemailer"),
+    original = nodemailer.createTransport;
+  const { context } = require("../lib/operations");
+  const { sendMail } = require("../lib/mail");
+  const { renderEmail } = require("../lib/email-template");
+  let captured;
+  nodemailer.createTransport = () => ({
+    sendMail: async (options) => {
+      captured = options;
+      return { rejected: [] };
+    },
+  });
+  process.env.EMAIL_USER = "sender@example.test";
+  process.env.EMAIL_PASS = "fixture-only";
+  try {
+    await context.run({ db }, () =>
+      sendMail({
+        to: "recipient@example.test",
+        subject: "A <clearer> step",
+        text: "Hello <script>alert(1)</script>\nhttps://example.test/help?a=1&b=2",
+        action: { label: "Continue", url: "https://example.test/continue" },
+      }),
+    );
+    assert.equal(captured.from.name, "SnapSolve");
+    assert.match(captured.html, /#8f2635/);
+    assert.match(captured.html, /A &lt;clearer&gt; step/);
+    assert.doesNotMatch(captured.html, /<script>/);
+    assert.match(captured.html, /https:\/\/example.test\/continue/);
+    assert.equal(captured.attachments[0].cid, "snapsolve-brand-logo");
+    assert.ok(captured.attachments[0].content.length > 0);
+    assert.match(captured.text, /Hello <script>/);
+    const event = await db.collection("mailEvents").findOne({});
+    assert.equal(event.html, undefined);
+    assert.equal(event.text, undefined);
+    const preview = renderEmail(
+      {
+        subject: "Preview",
+        text: "Preview body",
+        action: { label: "Unsafe", url: "javascript:alert(1)" },
+      },
+      true,
+    );
+    assert.match(preview.html, /data:image\/png;base64/);
+    assert.doesNotMatch(preview.html, /javascript:/);
+  } finally {
+    nodemailer.createTransport = original;
+    delete process.env.EMAIL_USER;
+    delete process.env.EMAIL_PASS;
+  }
+});
+test("audiences count learners and staff separately, deduplicate addresses and exclude inactive accounts", async () => {
+  const owner = await login(),
+    operator = await login("operator");
+  await seed("viewer");
+  await seed(null);
+  await db
+    .collection("users")
+    .insertOne({ email: "LEARNER@example.test", passwordHash });
+  const suspended = await seed(null, "suspended@example.test"),
+    deleting = await seed(null, "deleting@example.test");
+  await db
+    .collection("users")
+    .updateOne({ _id: suspended._id }, { $set: { suspendedAt: new Date() } });
+  await db
+    .collection("users")
+    .updateOne({ _id: deleting._id }, { $set: { deletingAt: new Date() } });
+  for (const [audience, count] of [
+    ["all", 4],
+    ["learners", 1],
+    ["staff", 3],
+  ]) {
+    const preview = await change(owner, "/admin/emails/preview", {
+      audience,
+      subject: "Update",
+      message: "Hello",
+    }).expect(200);
+    assert.equal(preview.body.recipients, count);
+    assert.match(preview.body.html, /SnapSolve/);
+  }
+  await change(operator, "/admin/emails/preview", {
+    audience: "all",
+    subject: "Update",
+    message: "Hello",
+  }).expect(403);
+});
+test("bulk email creation requires owner password and matching preview count, is idempotent, and can be cancelled", async () => {
+  const owner = await login(),
+    operator = await login("operator");
+  await seed(null);
+  const input = {
+    audience: "learners",
+    subject: "Learning update",
+    message: "Welcome learners",
+    reason: "Product update",
+    password,
+    expectedCount: 1,
+    requestKey: require("node:crypto").randomUUID(),
+  };
+  await change(operator, "/admin/emails/campaigns", input).expect(403);
+  await change(owner, "/admin/emails/campaigns", {
+    ...input,
+    password: "wrong",
+  }).expect(401);
+  await change(owner, "/admin/emails/campaigns", {
+    ...input,
+    expectedCount: 100,
+  }).expect(409);
+  const created = await change(owner, "/admin/emails/campaigns", input).expect(
+    201,
+  );
+  const again = await change(owner, "/admin/emails/campaigns", input).expect(
+    201,
+  );
+  assert.equal(created.body.campaign._id, again.body.campaign._id);
+  assert.equal(await db.collection("mailCampaigns").countDocuments({}), 1);
+  await change(owner, "/admin/emails/campaigns", {
+    ...input,
+    message: "Different message",
+  }).expect(409);
+  const value = created.body.campaign._id;
+  await change(
+    owner,
+    "/admin/emails/campaigns/" + value + "/process",
+    {},
+  ).expect(503);
+  await change(owner, "/admin/emails/campaigns/" + value + "/cancel", {
+    reason: "Change the announcement",
+  }).expect(200);
+  assert.equal(
+    (await owner.agent.get("/admin/emails/campaigns/" + value)).body.status,
+    "cancelled",
+  );
+  assert.equal(
+    await db
+      .collection("adminAudit")
+      .countDocuments({ action: "email.campaign.cancel", status: "complete" }),
+    1,
+  );
+});
+test("campaign processing resumes, sends privately once per address, skips changed accounts, and stops after completion", async () => {
+  const service = require("../lib/mail-campaigns");
+  const actor = await seed("owner");
+  const a = await seed(null, "one@example.test"),
+    b = await seed(null, "two@example.test");
+  await db
+    .collection("users")
+    .insertOne({ email: "ONE@example.test", passwordHash });
+  const campaign = await service.createCampaign(db, String(actor._id), {
+    audience: "learners",
+    subject: "Hello learners",
+    message: "Your update",
+    expectedCount: 2,
+    requestKey: require("node:crypto").randomUUID(),
+  });
+  const value = String(campaign._id),
+    sent = [];
+  const deliver = async (options) => {
+    sent.push(options);
+  };
+  await db
+    .collection("users")
+    .insertOne({
+      _id: new ObjectId("000000000000000000000001"),
+      email: "late@example.test",
+      passwordHash,
+      createdAt: new Date(Date.now() + 60000),
+    });
+  await service.processCampaign(db, value, deliver); // prepare the deduplicated snapshot
+  assert.equal(
+    await db.collection("mailRecipients").countDocuments({ campaignId: value }),
+    2,
+  );
+  await db
+    .collection("users")
+    .updateOne({ _id: b._id }, { $set: { suspendedAt: new Date() } });
+  await service.processCampaign(db, value, deliver);
+  await service.processCampaign(db, value, deliver);
+  const result = await service.processCampaign(db, value, deliver);
+  assert.equal(result.status, "complete");
+  assert.equal(result.counts.accepted, 1);
+  assert.equal(result.counts.skipped, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, a.email);
+  assert.equal(sent[0].bcc, undefined);
+  assert.equal(sent[0].cc, undefined);
+});
+test("concurrent campaign steps cannot duplicate sends and ambiguous deliveries are never retried automatically", async () => {
+  const service = require("../lib/mail-campaigns");
+  const actor = await seed("owner");
+  await seed(null);
+  const campaign = await service.createCampaign(db, String(actor._id), {
+    audience: "learners",
+    subject: "Hello",
+    message: "Update",
+    expectedCount: 1,
+    requestKey: require("node:crypto").randomUUID(),
+  });
+  const value = String(campaign._id);
+  await service.processCampaign(db, value, async () => {});
+  let release, entered;
+  const started = new Promise((resolve) => {
+    entered = resolve;
+  });
+  const blocked = new Promise((resolve) => {
+    release = resolve;
+  });
+  const send = service.processCampaign(db, value, async () => {
+    entered();
+    await blocked;
+    throw new Error("Unknown transport response");
+  });
+  await started;
+  await assert.rejects(
+    () =>
+      service.processCampaign(db, value, async () =>
+        assert.fail("must not send concurrently"),
+      ),
+    (error) => error.code === "CAMPAIGN_BUSY",
+  );
+  release();
+  await assert.rejects(
+    () => send,
+    (error) => error.code === "CAMPAIGN_PAUSED",
+  );
+  const done = await service.processCampaign(db, value, async () =>
+    assert.fail("uncertain message must not be resent"),
+  );
+  assert.equal(done.status, "complete");
+  assert.equal(done.counts.uncertain, 1);
 });

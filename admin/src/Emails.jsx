@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FiMail, FiRefreshCw } from "react-icons/fi";
-import { api } from "./api";
+import EmailComposer from "./EmailComposer";
+import EmailCampaigns from "./EmailCampaigns";
 import {
   useData,
   useList,
@@ -10,7 +11,6 @@ import {
   Table,
   Badge,
   Pagination,
-  Confirm,
   date,
 } from "./ui";
 function Emails({ user, notify }) {
@@ -19,13 +19,14 @@ function Emails({ user, notify }) {
       "/emails?" +
         new URLSearchParams({ page, status: params.get("status") || "" }),
     ),
-    [compose, setCompose] = useState(false);
+    [compose, setCompose] = useState(false),
+    [campaignVersion, setCampaignVersion] = useState(0);
   return (
     <>
       <PageTitle
         eyebrow="COMMUNICATION"
         title="Make every email count."
-        description="Monitor delivery attempts and send individual service messages."
+        description="Send branded messages to an account, your learners, your staff, or everyone."
       >
         {user.role !== "viewer" && (
           <button className="primary" onClick={() => setCompose(true)}>
@@ -80,49 +81,20 @@ function Emails({ user, notify }) {
           </>
         )}
       </Load>
+      {user.role === "owner" && (
+        <EmailCampaigns notify={notify} refreshKey={campaignVersion} />
+      )}
       {compose && (
-        <Confirm
-          title="Send a service email"
-          description="Send to one existing learner, or send a test to yourself. This is not a marketing campaign tool."
+        <EmailComposer
+          user={user}
+          userId={params.get("userId")}
           onClose={() => setCompose(false)}
-          onConfirm={async (fields) => {
-            const d = await api("/emails", "POST", {
-              ...fields,
-              test: fields.recipient === "test",
-              userId: fields.userId || undefined,
-            });
-            notify(d.message);
+          onSent={(result) => {
+            notify(result.message);
             r.reload();
+            setCampaignVersion((value) => value + 1);
           }}
-        >
-          <label>
-            Recipient
-            <select
-              name="recipient"
-              defaultValue={params.get("userId") ? "user" : "test"}
-            >
-              <option value="test">My admin email · Test</option>
-              <option value="user">Existing learner · User ID below</option>
-            </select>
-          </label>
-          <label>
-            Learner user ID
-            <input
-              name="userId"
-              defaultValue={params.get("userId") || ""}
-              maxLength="24"
-              placeholder="Copy from the user profile"
-            />
-          </label>
-          <label>
-            Subject
-            <input name="subject" required maxLength="160" />
-          </label>
-          <label>
-            Message
-            <textarea name="message" required maxLength="10000" rows="6" />
-          </label>
-        </Confirm>
+        />
       )}
     </>
   );

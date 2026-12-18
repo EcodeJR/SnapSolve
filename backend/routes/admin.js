@@ -15,6 +15,14 @@ const { cookieOptions, limiter } = require("../lib/security");
 const { settings } = require("../lib/operations");
 const { sendMail } = require("../lib/mail");
 const { purgeAccount } = require("../lib/account");
+const campaigns = require("../lib/mail-campaigns");
+const { renderEmail } = require("../lib/email-template");
+const mailDraft = z.object({
+  audience: z.enum(["test", "user", "all", "learners", "staff"]),
+  userId: z.string().max(24).optional(),
+  subject: text(160),
+  message: text(10000),
+});
 const roles = ["owner", "operator", "viewer"];
 const accountFields = {
   email: 1,
@@ -685,6 +693,181 @@ module.exports = function adminRoutes(db) {
       res.json({
         message:
           "Email accepted by the mail provider. Delivery is not guaranteed.",
+      });
+    }),
+  );
+  router.post(
+    "/emails/preview",
+    operator,
+    wrap(async (req, res) => {
+      const draft = parse(mailDraft, req.body);
+      const bulk = ["all", "learners", "staff"].includes(draft.audience);
+      if (bulk && req.admin.role !== "owner")
+        throw new AppError(
+          403,
+          "ADMIN_ROLE",
+          "Owner access is required for audience emails.",
+        );
+      const recipient =
+        draft.audience === "user"
+          ? await db
+              .collection("users")
+              .findOne({
+                _id: id(draft.userId || ""),
+                suspendedAt: { $exists: false },
+                deletingAt: { $exists: false },
+              })
+          : null;
+      if (draft.audience === "user" && !recipient)
+        throw new AppError(
+          404,
+          "NOT_FOUND",
+          "Choose an active recipient account.",
+        );
+      res.json({
+        recipients: bulk
+          ? await campaigns.recipientCount(db, draft.audience)
+          : 1,
+        html: renderEmail({ subject: draft.subject, text: draft.message }, true)
+          .html,
+      });
+    }),
+  );
+  router.get(
+    "/emails/campaigns",
+    owner,
+    wrap(async (req, res) => {
+      const result = await paged(
+        req,
+        "mailCampaigns",
+        {},
+        {
+          subject: 1,
+          audience: 1,
+          status: 1,
+          plannedRecipients: 1,
+          createdAt: 1,
+        },
+      );
+      const groups = await db
+        .collection("mailRecipients")
+        .aggregate([
+          {
+            $match: {
+              campaignId: { $in: result.items.map((item) => String(item._id)) },
+            },
+          },
+          {
+            $group: {
+              _id: { campaign: "$campaignId", status: "$status" },
+              count: { $sum: 1 },
+            },
+          },
+        ])
+        .toArray();
+      res.json({
+        ...result,
+        items: result.items.map((item) => ({
+          ...item,
+          counts: Object.fromEntries(
+            groups
+              .filter((group) => group._id.campaign === String(item._id))
+              .map((group) => [group._id.status, group.count]),
+          ),
+        })),
+      });
+    }),
+  );
+  router.get(
+    "/emails/campaigns/:id",
+    owner,
+    wrap(async (req, res) =>
+      res.json(await campaigns.campaignDetails(db, req.params.id)),
+    ),
+  );
+  router.post(
+    "/emails/campaigns",
+    owner,
+    limiter(db, "admin-campaign-create", 10, 3600000),
+    wrap(async (req, res) => {
+      const input = parse(
+        mailDraft.extend({
+          audience: z.enum(["all", "learners", "staff"]),
+          expectedCount: z.number().int().positive(),
+          requestKey: z.string().uuid(),
+          ...reasonSchema,
+          password: text(200),
+        }),
+        req.body,
+      );
+      await reauth(req);
+      const campaign = await audited(
+        db,
+        req,
+        "email.campaign.create",
+        input.audience,
+        {
+          reason: input.reason,
+          subject: input.subject,
+          expectedCount: input.expectedCount,
+        },
+        () => campaigns.createCampaign(db, req.admin.id, input),
+      );
+      res
+        .status(201)
+        .json({
+          campaign,
+          message:
+            "Campaign queued. Start sending to process the saved audience.",
+        });
+    }),
+  );
+  router.post(
+    "/emails/campaigns/:id/process",
+    owner,
+    limiter(db, "admin-campaign-process", 60, 60000),
+    wrap(async (req, res) => {
+      if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS)
+        throw new AppError(
+          503,
+          "MAIL_UNAVAILABLE",
+          "Configure the backend email provider before starting this campaign.",
+        );
+      res.json(await campaigns.processCampaign(db, req.params.id));
+    }),
+  );
+  router.post(
+    "/emails/campaigns/:id/cancel",
+    owner,
+    wrap(async (req, res) => {
+      const input = parse(z.object(reasonSchema), req.body);
+      await audited(
+        db,
+        req,
+        "email.campaign.cancel",
+        req.params.id,
+        { reason: input.reason },
+        async () => {
+          const result = await db
+            .collection("mailCampaigns")
+            .updateOne(
+              {
+                _id: id(req.params.id),
+                status: { $in: ["preparing", "sending"] },
+              },
+              { $set: { status: "cancelled", finishedAt: new Date() } },
+            );
+          if (!result.matchedCount)
+            throw new AppError(
+              409,
+              "CAMPAIGN_STATE",
+              "The campaign already ended or is unavailable.",
+            );
+        },
+      );
+      res.json({
+        message:
+          "Campaign cancelled. A message already in flight may still finish.",
       });
     }),
   );

@@ -1,4 +1,12 @@
 const { MongoClient } = require("mongodb");
+function databaseName(env = process.env) {
+  const uriName = env.MONGODB_URI?.match(
+    /^mongodb(?:\+srv)?:\/\/[^/?]+\/([^?]*)/,
+  )?.[1];
+  return (
+    env.MONGODB_DB || (uriName ? decodeURIComponent(uriName) : "Snapsolve")
+  );
+}
 let connection;
 let client;
 async function connectToDatabase() {
@@ -9,7 +17,7 @@ async function connectToDatabase() {
     });
     connection = client
       .connect()
-      .then(() => client.db(process.env.MONGODB_DB || "Snapsolve"))
+      .then(() => client.db(databaseName()))
       .catch(async (error) => {
         connection = undefined;
         await client.close().catch(() => {});
@@ -42,6 +50,8 @@ async function ensureIndexes(db) {
       "aiEvents",
       "supportTickets",
       "requestEvents",
+      "mailCampaigns",
+      "mailRecipients",
     ].map((name) =>
       db
         .collection(name)
@@ -64,6 +74,10 @@ async function ensureIndexes(db) {
       .createIndex({ owner: 1, conversationId: 1, createdAt: 1 }),
     db.collection("reviews").createIndex({ owner: 1, dueAt: 1 }),
     db.collection("adminAudit").createIndex({ createdAt: -1 }),
+    db
+      .collection("mailCampaigns")
+      .createIndex({ createdBy: 1, requestKey: 1 }, { unique: true }),
+    db.collection("mailRecipients").createIndex({ campaignId: 1, status: 1 }),
     db.collection("supportTickets").createIndex({ status: 1, createdAt: -1 }),
     db.collection("classes").createIndex({ codeHash: 1 }, { unique: true }),
     db
@@ -88,4 +102,9 @@ async function ensureIndexes(db) {
       .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
   ]);
 }
-module.exports = { connectToDatabase, closeDatabase, ensureIndexes };
+module.exports = {
+  connectToDatabase,
+  closeDatabase,
+  ensureIndexes,
+  databaseName,
+};

@@ -1,5 +1,9 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { createRequire } from "node:module";
+const { renderEmail } = createRequire(import.meta.url)(
+  "../../backend/lib/email-template.js",
+);
 const uid = "111111111111111111111111",
   ticketId = "222222222222222222222222";
 const settings = {
@@ -35,6 +39,8 @@ const audit = {
 };
 const pageData = (items) => ({ items, total: items.length, page: 1, pages: 1 });
 async function fixtures(page, { role = "owner", signedIn = true } = {}) {
+  const campaigns = [];
+  let processed = 0;
   let logged = signedIn,
     currentSettings = { ...settings },
     suspended = false;
@@ -164,6 +170,42 @@ async function fixtures(page, { role = "owner", signedIn = true } = {}) {
         configured: true,
         retention: "Jobs expire after 24 hours.",
       });
+    if (path === "/emails/preview")
+      return send({
+        recipients: { all: 11, learners: 8, staff: 3 }[body.audience] || 1,
+        html: renderEmail({ subject: body.subject, text: body.message }, true)
+          .html,
+      });
+    if (path === "/emails/campaigns") {
+      if (method === "GET") return send(pageData(campaigns));
+      const campaign = {
+        _id: "444444444444444444444444",
+        subject: body.subject,
+        audience: body.audience,
+        plannedRecipients: body.expectedCount,
+        status: "preparing",
+        counts: {},
+        createdAt: learner.createdAt,
+      };
+      campaigns.push(campaign);
+      return send(
+        {
+          campaign,
+          message:
+            "Campaign queued. Start sending to process the saved audience.",
+        },
+        201,
+      );
+    }
+    if (path.endsWith("/process")) {
+      processed++;
+      campaigns[0].status = processed >= 2 ? "complete" : "sending";
+      campaigns[0].counts = {
+        accepted: processed >= 2 ? 8 : 0,
+        pending: processed >= 2 ? 0 : 8,
+      };
+      return send(campaigns[0]);
+    }
     if (path === "/emails")
       return send(
         method === "GET"
@@ -425,10 +467,79 @@ test("support replies and service emails submit only on explicit confirmation", 
   await page
     .getByLabel("Message", { exact: true })
     .fill("Checking email configuration.");
-  await page.getByLabel("Reason for this change").fill("Delivery check");
-  await page.getByRole("button", { name: "Confirm action" }).click();
+  await page
+    .getByRole("button", { name: "Preview email & recipients" })
+    .click();
+  await page.getByLabel("Reason for this message").fill("Delivery check");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(writes.find((x) => x.path === "/emails").body.test).toBe(true);
+});
+test("branded audience email previews count recipients and only sends after owner confirmation", async ({
+  page,
+}, info) => {
+  const writes = await fixtures(page);
+  await page.goto("/emails");
+  await page.getByRole("button", { name: "Compose email" }).click();
+  await page.getByLabel("Recipient", { exact: true }).selectOption("learners");
+  await page
+    .getByLabel("Subject", { exact: true })
+    .fill("A clearer week of learning");
+  await page
+    .getByLabel("Message", { exact: true })
+    .fill("Hello learners,\n\nHere is what is new in SnapSolve.");
+  await page
+    .getByRole("button", { name: "Preview email & recipients" })
+    .click();
+  await expect(page.getByText("8 recipients", { exact: true })).toBeVisible();
+  const preview = page.frameLocator('iframe[title="Branded email preview"]');
+  await expect(
+    preview.getByRole("heading", { name: "A clearer week of learning" }),
+  ).toBeVisible();
+  await expect(preview.locator("img")).toHaveAttribute(
+    "src",
+    /^data:image\/png/,
+  );
+  expect(writes.some((x) => x.path === "/emails/campaigns")).toBe(false);
+  await page.getByLabel("Subject", { exact: true }).fill("A clearer week");
+  await expect(page.locator("iframe")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Preview email & recipients" })
+    .click();
+  await page.getByLabel("Reason for this message").fill("Learning update");
+  await page.getByLabel("Your admin password").fill("example-password");
+  await page.screenshot({
+    path: `../docs/screenshots/admin-email-preview-${info.project.name}.png`,
+    fullPage: true,
+  });
+  const emailPage = await page.context().newPage();
+  await emailPage.setContent(
+    renderEmail(
+      {
+        subject: "A clearer week",
+        text: "Hello learners,\n\nHere is what is new in SnapSolve.",
+      },
+      true,
+    ).html,
+  );
+  await emailPage.screenshot({
+    path: `../docs/screenshots/snapsolve-email-${info.project.name}.png`,
+    fullPage: true,
+  });
+  await emailPage.close();
+  await page
+    .getByRole("button", { name: "Queue email for 8 recipients" })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const created = writes.find((x) => x.path === "/emails/campaigns");
+  expect(created.body).toMatchObject({
+    audience: "learners",
+    expectedCount: 8,
+    password: "example-password",
+  });
+  await page.getByRole("button", { name: "Start / resume sending" }).click();
+  await expect(page.getByText("complete", { exact: true })).toBeVisible();
+  await expect(page.getByText(/8 accepted/)).toBeVisible();
 });
 test("API errors preserve the action form and are retryable", async ({
   page,
