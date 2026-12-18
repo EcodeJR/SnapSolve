@@ -47,13 +47,16 @@ function security(db, origins) {
               .collection("users")
               .findOne(
                 { _id: id(session.owner) },
-                { projection: { authVersion: 1, deletingAt: 1 } },
+                {
+                  projection: { authVersion: 1, deletingAt: 1, suspendedAt: 1 },
+                },
               )
           : null;
         if (
           !session ||
           !account ||
           account.deletingAt ||
+          account.suspendedAt ||
           (account.authVersion || 0) !== (session.authVersion || 0)
         ) {
           res.clearCookie("snapsolve_session", cookieOptions());
@@ -128,6 +131,16 @@ const limiter = (db, name, limit, windowMs) => async (req, res, next) => {
   }
 };
 async function withGeneration(db, req, res, work) {
+  const operations = require("./operations");
+  const config = await operations.settings(db);
+  if (config.maintenanceEnabled || !config.aiEnabled)
+    throw new AppError(
+      503,
+      "SERVICE_PAUSED",
+      config.maintenanceEnabled
+        ? config.maintenanceMessage
+        : "Study generation is temporarily paused. Saved work remains available.",
+    );
   const identity =
     req.owner || "guest:" + hash(req.ip + process.env.JWT_SECRET_KEY);
   const key = req.get("idempotency-key");
@@ -200,27 +213,26 @@ async function withGeneration(db, req, res, work) {
       req.owner &&
       !(await db
         .collection("users")
-        .findOne({ _id: id(req.owner), deletingAt: { $exists: false } }))
+        .findOne({
+          _id: id(req.owner),
+          deletingAt: { $exists: false },
+          suspendedAt: { $exists: false },
+        }))
     )
       throw new AppError(
         401,
         "SESSION_EXPIRED",
         "Your session has expired. Sign in again.",
       );
-    await consume(
-      db,
-      "ai:global",
-      Number(process.env.AI_DAILY_LIMIT || 500),
-      86400000,
-    );
+    await consume(db, "ai:global", config.globalDailyLimit, 86400000);
     await consume(
       db,
       "ai:" + identity,
-      req.owner ? Number(process.env.USER_DAILY_LIMIT || 30) : 5,
+      req.owner ? config.userDailyLimit : config.guestDailyLimit,
       86400000,
     );
     if (req.owner) await consume(db, "ai:ip:" + req.ip, 150, 86400000);
-    const result = await work();
+    const result = await operations.context.run({ db, config }, work);
     await db
       .collection("jobs")
       .updateOne(

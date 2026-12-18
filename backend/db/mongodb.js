@@ -31,7 +31,18 @@ async function ensureIndexes(db) {
         partialFilterExpression: { normalizedEmail: { $type: "string" } },
       },
     ),
-    ...["sessions", "limits", "leases", "jobs"].map((name) =>
+    ...[
+      "sessions",
+      "limits",
+      "leases",
+      "jobs",
+      "adminSessions",
+      "adminLocks",
+      "mailEvents",
+      "aiEvents",
+      "supportTickets",
+      "requestEvents",
+    ].map((name) =>
       db
         .collection(name)
         .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
@@ -52,6 +63,8 @@ async function ensureIndexes(db) {
       .collection("messages")
       .createIndex({ owner: 1, conversationId: 1, createdAt: 1 }),
     db.collection("reviews").createIndex({ owner: 1, dueAt: 1 }),
+    db.collection("adminAudit").createIndex({ createdAt: -1 }),
+    db.collection("supportTickets").createIndex({ status: 1, createdAt: -1 }),
     db.collection("classes").createIndex({ codeHash: 1 }, { unique: true }),
     db
       .collection("memberships")

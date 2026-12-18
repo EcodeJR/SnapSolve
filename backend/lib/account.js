@@ -25,21 +25,19 @@ async function exportAccount(db, owner, res) {
     if (!res.write(text))
       await new Promise((resolve) => res.once("drain", resolve));
   };
-  const profile = await db
-    .collection("users")
-    .findOne(
-      { _id: id(owner) },
-      {
-        projection: {
-          email: 1,
-          username: 1,
-          firstname: 1,
-          lastname: 1,
-          preferences: 1,
-          createdAt: 1,
-        },
+  const profile = await db.collection("users").findOne(
+    { _id: id(owner) },
+    {
+      projection: {
+        email: 1,
+        username: 1,
+        firstname: 1,
+        lastname: 1,
+        preferences: 1,
+        createdAt: 1,
       },
-    );
+    },
+  );
   await write(
     '{"exportedAt":' +
       JSON.stringify(new Date()) +
@@ -105,6 +103,7 @@ async function exportAccount(db, owner, res) {
 async function purgeAccount(db, owner) {
   const bucket = new GridFSBucket(db, { bucketName: "assets" });
   await db.collection("sessions").deleteMany({ owner });
+  await db.collection("adminSessions").deleteMany({ owner });
   for await (const file of db
     .collection("assets.files")
     .find({ "metadata.owner": owner }))

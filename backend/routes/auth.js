@@ -30,6 +30,13 @@ module.exports = function authRoutes(db) {
     "/signup",
     limiter(db, "signup", 8, 3600000),
     wrap(async (req, res) => {
+      const config = await require("../lib/operations").settings(db);
+      if (!config.signupEnabled || config.maintenanceEnabled)
+        throw new AppError(
+          503,
+          "SIGNUP_PAUSED",
+          "Account creation is temporarily paused. Please try again later.",
+        );
       const input = parse(
         z.object({ email, password, username: text(60).optional() }),
         req.body,
@@ -85,6 +92,12 @@ module.exports = function authRoutes(db) {
           401,
           "INVALID_CREDENTIALS",
           "Email or password is incorrect.",
+        );
+      if (user.suspendedAt)
+        throw new AppError(
+          403,
+          "ACCOUNT_SUSPENDED",
+          "This account is suspended. Contact support for help.",
         );
       if (user.deletingAt)
         throw new AppError(

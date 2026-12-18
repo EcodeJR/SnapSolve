@@ -52,6 +52,8 @@ Browser tests use installed Google Chrome locally. To use the bundled browser, s
 
 ## Deployment
 
+The independent admin app lives in [`admin`](admin/README.md). Deploy it with Root Directory `admin` at https://snap-solve-admin.vercel.app. Its API uses the existing backend through a same-origin proxy. See the admin README for `ADMIN_URL_PROD`, owner bootstrap, permission roles, and operational controls; see [`ADMIN_IMPLEMENTATION.md`](ADMIN_IMPLEMENTATION.md) for the completion checklist.
+
 ### Separate Vercel projects (current hosted setup)
 
 The frontend is hosted at https://snap-solve-ecodejr.vercel.app with Root Directory `frontend`; the backend is hosted at https://snap-solve-nine.vercel.app with Root Directory `backend`. Keep these root directories for this setup. `frontend/vercel.json` proxies `/api/:path*` to the backend before the frontend page fallback. Keep `VITE_API_BASE_URL=/api` (or leave it unset) in the frontend project, then redeploy the frontend after changing its environment or rewrite configuration. This keeps browser session cookies on the frontend origin.

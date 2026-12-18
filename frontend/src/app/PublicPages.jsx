@@ -135,7 +135,7 @@ const policies = {
       ],
       [
         'Sharing and support',
-        'Sharing creates a read-only snapshot of the chosen result; it excludes the original uploaded image and account identifiers. Anyone with the link can view the shared content until expiry or revocation. Contact messages are emailed to the operator; include private study content only when you choose to.',
+        'Sharing creates a read-only snapshot of the chosen result; it excludes the original uploaded image and account identifiers. Anyone with the link can view the shared content until expiry or revocation. Support messages, replies, and internal notes are stored for up to 180 days and are accessible to authorized support administrators. Email delivery metadata, AI token/timing metrics, and sanitized server error records expire after 30 days. Administrative changes are audited; audit records are retained for accountability and do not contain passwords or learner study bodies. Include private study content in support messages only when you choose to.',
       ],
       [
         'Contact and changes',

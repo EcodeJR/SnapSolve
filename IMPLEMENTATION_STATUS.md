@@ -139,3 +139,12 @@ Each row below is partially complete, not silently checked off.
 - Regression suites: backend/tests/ and frontend/tests/.
 - Setup and deployment: README.md, environment examples, vercel.json and .github/workflows/ci.yml.
 
+## Independent admin workspace
+
+- [x] Added root `admin` as a separate Vite/React app for https://snap-solve-admin.vercel.app, using a same-origin proxy to the existing backend.
+- [x] Added server-side owner/operator/viewer access, separate admin sessions, CSRF/origin protection, rate limits, password-confirmed sensitive changes, audit logging and guarded first-owner bootstrap.
+- [x] Implemented user access controls, team and session management, AI metrics/quotas/model controls, service email and delivery metadata, support ticket persistence/replies/notes, private-content metadata inventory, sharing/classroom moderation and system error visibility.
+- [x] Documented role permissions, data retention, deployment and first-owner setup in [admin/README.md](admin/README.md), with the task checklist in [ADMIN_IMPLEMENTATION.md](ADMIN_IMPLEMENTATION.md).
+- [x] Verified both frontend lint/build checks, 50 backend tests, and 14 admin browser workflows across desktop/mobile, including route accessibility checks. Browser screenshots use synthetic fixture data; no production accounts or provider calls are involved.
+- [ ] Hosted rollout and first-owner grant remain deployment steps; no production accounts, data, mail or provider calls were changed by local implementation.
+

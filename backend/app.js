@@ -16,6 +16,13 @@ function createApp(db) {
   const origins = [
     process.env.FRONTEND_URL_DEV || "http://localhost:5173",
     process.env.FRONTEND_URL_PROD,
+    process.env.ADMIN_URL_PROD,
+    ...(process.env.NODE_ENV !== "production"
+      ? [
+          process.env.ADMIN_URL_DEV || "http://localhost:5175",
+          "http://127.0.0.1:5175",
+        ]
+      : []),
   ].filter(Boolean);
   app.disable("x-powered-by");
   if (process.env.TRUST_PROXY_HOPS)
@@ -50,6 +57,10 @@ function createApp(db) {
   });
   app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
+  app.use((req, res, next) =>
+    require("./lib/operations").context.run({ db }, next),
+  );
+  app.use("/admin", require("./routes/admin")(db));
   app.use(security(db, origins));
   app.use("/auth", require("./routes/auth")(db));
   app.use("/main", require("./routes/index")(db));
@@ -57,7 +68,7 @@ function createApp(db) {
   app.use((req, res, next) =>
     next(new AppError(404, "NOT_FOUND", "Endpoint unavailable.")),
   );
-  app.use((error, req, res, next) => {
+  app.use(async (error, req, res, next) => {
     if (res.headersSent) return next(error);
     const status =
       error.status ||
@@ -82,6 +93,19 @@ function createApp(db) {
         status,
       }),
     );
+    if (status >= 500)
+      await db
+        .collection("requestEvents")
+        .insertOne({
+          code: safe ? error.code : "INTERNAL",
+          status,
+          requestId: req.requestId,
+          method: req.method,
+          route: req.route?.path || "unmatched",
+          createdAt: new Date(),
+          expiresAt: new Date(Date.now() + 30 * 86400000),
+        })
+        .catch(() => {});
     res.status(status).json({
       error: {
         code: safe ? error.code : "REQUEST_FAILED",

@@ -522,3 +522,7 @@ Suggested initial performance budgets, to validate rather than claim as achieved
 7. Measure learning, return use, trust and cost before expanding subjects or features.
 
 The most valuable redesign is the one that makes the student's understanding visible: their problem, their attempt, the precise gap, and their next successful step.
+
+## Independent admin follow-up
+
+- [x] Implement the independently deployable admin workspace in root `admin`, with real backend permissions and controls for users, team access, sessions, AI, email, support, content, classrooms, operational settings, audit and system health. Detailed completion and deployment steps are tracked in [ADMIN_IMPLEMENTATION.md](ADMIN_IMPLEMENTATION.md).

@@ -55,7 +55,26 @@ async function generate({
   schema,
   client,
 }) {
-  if (!process.env.AI_API_KEY || !process.env.AI_MODEL)
+  const operation = require("../lib/operations").context.getStore();
+  const model = operation?.config?.aiModel || process.env.AI_MODEL;
+  async function metric(data) {
+    if (operation?.db)
+      await operation.db
+        .collection("aiEvents")
+        .insertOne({
+          ...data,
+          model,
+          requestId,
+          createdAt: new Date(),
+          expiresAt: new Date(Date.now() + 30 * 86400000),
+        })
+        .catch(() =>
+          console.warn(
+            JSON.stringify({ event: "ai_metric_unavailable", requestId }),
+          ),
+        );
+  }
+  if (!process.env.AI_API_KEY || !model)
     throw new AppError(
       503,
       "AI_UNAVAILABLE",
@@ -84,7 +103,7 @@ async function generate({
       },
     ];
     const result = await ai.models.generateContent({
-      model: process.env.AI_MODEL,
+      model,
       contents,
       config: {
         systemInstruction,
@@ -122,15 +141,26 @@ async function generate({
       JSON.stringify({
         event: "generation",
         requestId,
-        model: process.env.AI_MODEL,
+        model,
         promptVersion: PROMPT_VERSION,
         durationMs: Date.now() - start,
         inputTokens: result.usageMetadata?.promptTokenCount,
         outputTokens: result.usageMetadata?.candidatesTokenCount,
       }),
     );
+    await metric({
+      status: "complete",
+      durationMs: Date.now() - start,
+      inputTokens: result.usageMetadata?.promptTokenCount || 0,
+      outputTokens: result.usageMetadata?.candidatesTokenCount || 0,
+    });
     return output;
   } catch (error) {
+    await metric({
+      status: "failed",
+      durationMs: Date.now() - start,
+      code: error instanceof AppError ? error.code : "AI_PROVIDER",
+    });
     if (error instanceof AppError) throw error;
     console.warn(
       JSON.stringify({

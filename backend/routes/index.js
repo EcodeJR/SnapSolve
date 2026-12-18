@@ -67,7 +67,9 @@ module.exports = function mainRoutes(db) {
       model:
         payload.verification === "checked"
           ? "deterministic-linear-v1"
-          : process.env.AI_MODEL || null,
+          : require("../lib/operations").context.getStore()?.config?.aiModel ||
+            process.env.AI_MODEL ||
+            null,
     };
     if (req.owner)
       record._id = (
@@ -840,22 +842,18 @@ module.exports = function mainRoutes(db) {
     wrap(async (req, res) => {
       const previous = await owned(db, "mistakes", req.params.id, req.owner);
       const patch = parse(z.object({ diagnosis: text(3000) }), req.body);
-      await db
-        .collection("mistakes")
-        .updateOne(
-          { _id: id(req.params.id), owner: req.owner },
-          {
-            $set: patch,
-            $push: {
-              diagnosisHistory: {
-                $each: [
-                  { diagnosis: previous.diagnosis, changedAt: new Date() },
-                ],
-                $slice: -20,
-              },
+      await db.collection("mistakes").updateOne(
+        { _id: id(req.params.id), owner: req.owner },
+        {
+          $set: patch,
+          $push: {
+            diagnosisHistory: {
+              $each: [{ diagnosis: previous.diagnosis, changedAt: new Date() }],
+              $slice: -20,
             },
           },
-        );
+        },
+      );
       res.json({ message: "Diagnosis updated." });
     }),
   );
@@ -1137,7 +1135,19 @@ module.exports = function mainRoutes(db) {
         }),
         req.body,
       );
-      if (!input.website)
+      if (!input.website) {
+        const ticket = await db
+          .collection("supportTickets")
+          .insertOne({
+            name: input.name,
+            email: input.email,
+            message: input.message,
+            topic: input.topic || "Question",
+            owner: req.owner || null,
+            status: "open",
+            createdAt: new Date(),
+            expiresAt: new Date(Date.now() + 180 * 86400000),
+          });
         await sendMail({
           to: process.env.EMAIL_USER,
           replyTo: input.email,
@@ -1149,8 +1159,18 @@ module.exports = function mainRoutes(db) {
             input.email +
             "\n\n" +
             input.message,
-        });
-      res.json({ message: "Your message was sent. We will reply by email." });
+        }).catch(() =>
+          console.warn(
+            JSON.stringify({
+              event: "support_notification_failed",
+              ticketId: String(ticket.insertedId),
+            }),
+          ),
+        );
+      }
+      res.json({
+        message: "Your message was received. We will reply by email.",
+      });
     }),
   );
   router.get(
@@ -1162,7 +1182,7 @@ module.exports = function mainRoutes(db) {
       });
       res.json({
         used: record?.count || 0,
-        limit: Number(process.env.USER_DAILY_LIMIT || 30),
+        limit: (await require("../lib/operations").settings(db)).userDailyLimit,
         resetsAt: new Date((Math.floor(Date.now() / 86400000) + 1) * 86400000),
         paidPlansAvailable: false,
       });
@@ -1207,6 +1227,12 @@ module.exports = function mainRoutes(db) {
     wrap(async (req, res) => {
       const { password } = parse(z.object({ password: text(200) }), req.body);
       const user = await db.collection("users").findOne({ _id: id(req.owner) });
+      if (user.adminRole)
+        throw new AppError(
+          409,
+          "ADMIN_ACCOUNT",
+          "An owner must remove your admin access before account deletion.",
+        );
       if (!(await require("bcryptjs").compare(password, user.passwordHash)))
         throw new AppError(401, "REAUTH", "Password is incorrect.");
       await db

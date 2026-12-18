@@ -22,6 +22,12 @@ module.exports = function classes(db) {
   async function access(value, owner, teacherOnly = false) {
     const record = await db.collection("classes").findOne({ _id: id(value) });
     if (!record) throw new AppError(404, "NOT_FOUND", "Class unavailable.");
+    if (record.disabledAt)
+      throw new AppError(
+        403,
+        "CLASS_PAUSED",
+        "This class has been paused. Contact support.",
+      );
     const teacher = record.owner === owner;
     if (
       !teacher &&
@@ -100,6 +106,12 @@ module.exports = function classes(db) {
         .findOne({ codeHash: hash(code) });
       if (!record)
         throw new AppError(404, "INVITE", "Invite code unavailable.");
+      if (record.disabledAt)
+        throw new AppError(
+          403,
+          "CLASS_PAUSED",
+          "This class has been paused. Contact support.",
+        );
       if (record.owner === req.owner)
         throw new AppError(400, "TEACHER", "You already manage this class.");
       await db.collection("memberships").updateOne(
