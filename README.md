@@ -52,6 +52,16 @@ Browser tests use installed Google Chrome locally. To use the bundled browser, s
 
 ## Deployment
 
+### Separate Vercel projects (current hosted setup)
+
+The frontend is hosted at https://snap-solve-ecodejr.vercel.app with Root Directory `frontend`; the backend is hosted at https://snap-solve-nine.vercel.app with Root Directory `backend`. Keep these root directories for this setup. `frontend/vercel.json` proxies `/api/:path*` to the backend before the frontend page fallback. Keep `VITE_API_BASE_URL=/api` (or leave it unset) in the frontend project, then redeploy the frontend after changing its environment or rewrite configuration. This keeps browser session cookies on the frontend origin.
+
+Set `FRONTEND_URL_PROD=https://snap-solve-ecodejr.vercel.app` in the backend project, without a trailing slash, together with `MONGODB_URI`, `MONGODB_DB`, and `JWT_SECRET_KEY`. Redeploy the backend after changing its environment. Never expose backend secrets through `VITE_` variables.
+
+After deploying, both https://snap-solve-nine.vercel.app/api/health/live and https://snap-solve-ecodejr.vercel.app/api/health/live should return `{"status":"ok"}`. Verify sign-in, refresh and sign-out through the frontend. A Vercel `NOT_FOUND` response at the frontend health URL means the proxy has not been deployed; a JSON `STARTUP` error means the backend configuration or database connection needs attention.
+
+### Alternative: one combined Vercel project
+
 Use the repository root as the Vercel project root for the combined deployment in root vercel.json. The same origin serves the frontend and routes /api/* to Express. The handler strips the /api prefix. Set backend variables in the host and use the actual HTTPS frontend origin as FRONTEND_URL_PROD.
 
 For another host, use createApp(db) from backend/app.js or run npm start as a persistent process. Route /api through a same-origin proxy. Do not put the frontend and cookie-authenticated API on unrelated sites without redesigning and testing session/CSRF behavior. Do not set a broad cookie domain. Configure TRUST_PROXY_HOPS only after confirming the hosting proxy chain.
