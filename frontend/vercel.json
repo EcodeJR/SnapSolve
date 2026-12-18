@@ -1,29 +1,6 @@
 {
-    "rewrites": [
-        {
-            "source": "/(.*)",
-            "destination": "/index.html"
-        }
-    ],
-    "headers": [
-        {
-            "source": "/(.*)",
-            "headers": [
-                {
-                    "key": "Cache-Control",
-                    "value": "public, max-age=0, must-revalidate"
-                }
-            ]
-        }
-    ],
-    "builds": [
-        {
-            "src": "package.json",
-            "use": "@vercel/static-build"
-        }
-    ],
-    "env": {
-        "BACKEND_URL_DEV": "http://localhost:3000",
-        "BACKEND_URL_PROD": "https://your-backend-url.vercel.app"
-    }
+ "buildCommand":"npm run build",
+ "outputDirectory":"dist",
+ "rewrites":[{"source":"/((?!api/).*)","destination":"/index.html"}],
+ "headers":[{"source":"/assets/(.*)","headers":[{"key":"Cache-Control","value":"public, max-age=31536000, immutable"}]},{"source":"/sw.js","headers":[{"key":"Cache-Control","value":"no-cache"}]}]
 }

@@ -1,8 +1,10 @@
-# React + Vite
+# SnapSolve frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React, Vite and React Router. See the repository [README](../README.md) for setup, environment variables, deployment and verification.
 
-Currently, two official plugins are available:
+- npm run dev: Vite with a same-origin /api proxy to port 3000.
+- npm run lint: JavaScript/React checks.
+- npm run build: lazy route, math and PDF chunks.
+- npm run test:e2e: desktop/mobile browser and accessibility checks.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+Shared UI, auth/theme context and feature pages live in src/app. One safe Markdown/math renderer replaces raw HTML formatters. Styles use semantic CSS variables with light/dark/system preferences.

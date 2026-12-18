@@ -1,221 +1,68 @@
 import axios from 'axios';
-import Cookies from 'js-cookie';
-
-const BASE_URL = import.meta.env.VITE_NODE_ENV === 'production' 
-  ? import.meta.env.VITE_API_URL_PROD
-  : import.meta.env.VITE_API_URL_DEV;
-const api = axios.create({
-    baseURL: BASE_URL,
-    headers: {
-        'Content-Type': 'application/json',
-    },
-    withCredentials: true // Add this for CORS
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
+const api = axios.create({ baseURL: API_BASE, withCredentials: true, timeout: 65000 });
+let csrf;
+const retries = new Map();
+const digestHex = async (bytes) =>
+  [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('');
+export const setCsrf = (token) => {
+  if (csrf !== token) retries.clear();
+  csrf = token;
+};
+api.interceptors.request.use(async (config) => {
+  if (csrf && !['get', 'head', 'options'].includes(config.method))
+    config.headers['X-CSRF-Token'] = csrf;
+  if (config.method === 'post' && !config.headers['Idempotency-Key']) {
+    if (/\/(recognize|solve|tutor|generate|analyze|explain-back|ask)$/.test(config.url)) {
+      const body =
+        config.data instanceof FormData
+          ? await Promise.all(
+              [...config.data].map(async ([key, value]) => [
+                key,
+                value instanceof Blob ? await digestHex(await value.arrayBuffer()) : value,
+              ]),
+            )
+          : config.data;
+      const fingerprint = await digestHex(
+        new TextEncoder().encode(JSON.stringify([config.url, body])),
+      );
+      config.retryFingerprint = fingerprint;
+      const previous = retries.get(fingerprint),
+        now = Date.now();
+      const entry =
+        previous && now - previous.at < 120000 ? previous : { key: crypto.randomUUID(), at: now };
+      if (retries.size >= 50) retries.delete(retries.keys().next().value);
+      retries.set(fingerprint, entry);
+      config.headers['Idempotency-Key'] = entry.key;
+    } else config.headers['Idempotency-Key'] = crypto.randomUUID();
+  }
+  return config;
 });
-
-
-// Add request interceptor to add auth token
-api.interceptors.request.use(
-    (config) => {
-        const token = Cookies.get('token');
-        if (token) {
-            config.headers['Authorization'] = `Bearer ${token}`;
-        }
-        return config;
-    },
-    (error) => {
-        return Promise.reject(error);
-    }
-);
-
-//Removed this to allow users have acces to dashboad while not logged in.
-//Remember to fix it, by implementing the 10 trail messages by users not registered.
-// Single response interceptor for error handling
 api.interceptors.response.use(
-    (response) => response,
-    (error) => {
-        if (error.response?.status === 401) {
-            // Clear invalid token
-            Cookies.remove('token');
-        }
-        return Promise.reject(error);
-    }
+  (response) => response,
+  (error) => {
+    if (error.response && error.response.data?.error?.code !== 'IN_PROGRESS')
+      retries.delete(error.config?.retryFingerprint);
+    const normalized = new Error(
+      error.response?.data?.error?.message ||
+        (error.code === 'ECONNABORTED'
+          ? 'The request timed out. Your draft is still here; please retry.'
+          : error.code === 'ERR_CANCELED'
+            ? 'Request canceled.'
+            : 'Unable to reach SnapSolve. Check your connection and retry.'),
+    );
+    normalized.status = error.response?.status;
+    normalized.code = error.response?.data?.error?.code || error.code;
+    normalized.requestId = error.response?.data?.error?.requestId;
+    if (normalized.status === 401 && normalized.code === 'SESSION_EXPIRED')
+      window.dispatchEvent(new Event('snapsolve:expired'));
+    return Promise.reject(normalized);
+  },
 );
-
-api.interceptors.response.use(
-    response => response,
-    error => {
-        if (error.response?.status === 401) {
-            // Don't redirect, just propagate the error
-            return Promise.reject(new Error('Authentication required to access history'));
-        }
-        console.error('API Error:', {
-            url: error.config?.url,
-            method: error.config?.method,
-            status: error.response?.status,
-            message: error.message
-        });
-        return Promise.reject(error);
-    }
-);
-
-api.interceptors.response.use(
-    response => response,
-    error => {
-        console.error('API Error:', {
-            url: error.config?.url,
-            method: error.config?.method,
-            status: error.response?.status,
-            message: error.message
-        });
-        
-        return Promise.reject(error);
-    }
-);
-
-// Send Email API calls
-export const email = {
-  sendEmail: async (formData) => {
-    try {
-      const response = await api.post('/main/sendEmail', formData);
-      return response.data;
-    } catch (error) {
-      // Enhance error handling
-      const errorMessage = error.response?.data?.message || 'Failed to send email';
-      throw new Error(errorMessage);
-    }
-  }
-};
-
-// Auth API calls
-export const auth = {
-  signin: async (credentials) => {
-    const response = await api.post('/auth/signin', credentials);
-    return response.data;
-  },
-  
-  signup: async (userData) => {
-    const response = await api.post('/auth/signup', userData);
-    return response.data;
-  },
-  forgotPassword: async (email) => {
-        const response = await axios.post(`${BASE_URL}/auth/forgot-password`, { email });
-        return response.data;
-  },
-
-  resetPassword: async (token, password) => {
-        const response = await axios.post(`${BASE_URL}/auth/reset-password/${token}`, { password });
-        return response.data;
-  }
-};
-
-// Chat API calls
-export const chat = {
-  sendMessage: async (message) => {
-    const response = await api.post('/main/chat', { message });
-    return response.data;
-  },
-
-  getHistory: async () => {
-        try {
-            const token = Cookies.get('token');
-            if (!token) {
-                throw new Error('No authentication token found');
-            }
-            const response = await api.get('/main/chat-history');
-            return response.data;
-        } catch (error) {
-            if (error.response?.status === 401) {
-                throw new Error('Please sign in to view your history');
-            }
-            throw error;
-        }
-    },
-
-  deleteMessage: async (messageId) => {
-    const response = await api.delete(`/main/delete-history/${messageId}`);
-    return response.data;
-  },
-};
-
-// Image API calls
-export const image = {
-  uploadImage: async (formData) => {
-    const response = await api.post('/main/image', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    });
-    return response.data;
-  },
-};
-
-
-export const analyze = {
-    analyzeText: async (text) => {
-        try {
-            const response = await api.post('/main/analyze', { text });
-            return response.data;
-        } catch (error) {
-            throw new Error(error.response?.data?.error || 'Failed to analyze text');
-        }
-    },
-    getHistory: async () => {
-        try {
-            const token = Cookies.get('token');
-            if (!token) {
-                throw new Error('No authentication token found');
-            }
-            const response = await api.get('/main/analysis-history');
-            return response.data;
-        } catch (error) {
-            if (error.response?.status === 401) {
-                throw new Error('Please sign in to view your history');
-            }
-            throw error;
-        }
-    },
-    deleteAnalysis: async (analysisId) => {
-        try {
-            const response = await api.delete(`/main/delete-analysis/${analysisId}`);
-            return response.data;
-        } catch (error) {
-            throw new Error(error.response?.data?.error || 'Failed to delete analysis');
-        }
-    }
-};
-
-export const studyGuide = {
-    generateGuide: async (topic) => {
-        try {
-            const response = await api.post('/main/generate', { topic });
-            return response.data;
-        } catch (error) {
-            throw new Error(error.response?.data?.error || 'Failed to generate study guide');
-        }
-    },
-    getHistory: async () => {
-        try {
-            const token = Cookies.get('token');
-            if (!token) {
-                throw new Error('No authentication token found');
-            }
-            const response = await api.get('/main/study-guide-history');
-            return response.data;
-        } catch (error) {
-            if (error.response?.status === 401) {
-                throw new Error('Please sign in to view your history');
-            }
-            throw error;
-        }
-    },
-    deleteGuide: async (guideId) => {
-        try {
-            const response = await api.delete(`/main/delete-guide/${guideId}`);
-            return response.data;
-        } catch (error) {
-            throw new Error(error.response?.data?.error || 'Failed to delete study guide');
-        }
-    }
-};
-
+export const get = async (path, config) => (await api.get(path, config)).data;
+export const post = async (path, body, config) => (await api.post(path, body, config)).data;
+export const patch = async (path, body) => (await api.patch(path, body)).data;
+export const remove = async (path, body) => (await api.delete(path, { data: body })).data;
 export default api;

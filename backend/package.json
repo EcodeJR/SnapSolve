@@ -1,29 +1,37 @@
 {
   "name": "snapsolve",
   "version": "1.0.0",
-  "description": "SnapSolve is an app built on google's generative AI, It's purpose is to help people(must espacially students) get solutions to mathematical/scientific equations.",
+  "description": "A visual learning workspace for understanding, practice and review.",
   "main": "app.js",
   "scripts": {
-    "test": "test"
+    "start": "node app.js",
+    "dev": "node --watch app.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "test:unit": "node --test tests/learning.test.js",
+    "migrate": "node scripts/migrate.js",
+    "cleanup": "node scripts/cleanup.js"
   },
   "author": "Emmanuel Dalyop",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
-    "@google/generative-ai": "^0.16.0",
-    "bcryptjs": "^2.4.3",
-    "cookie-parser": "^1.4.6",
+    "@google/genai": "^3.11.1",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
-    "crypto": "^1.0.1",
     "dotenv": "^16.4.5",
-    "express": "^4.19.2",
-    "express-rate-limit": "^7.5.0",
-    "fs": "^0.0.1-security",
+    "express": "^5.3.0",
     "helmet": "^8.1.0",
-    "jsonwebtoken": "^9.0.2",
-    "mongodb": "^6.8.0",
-    "multer": "^1.4.5-lts.1",
-    "nodemailer": "^6.9.15",
-    "nodemon": "^3.1.9",
-    "xss-clean": "^0.1.4"
+    "mongodb": "^7.10.1",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.7",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "mongodb-memory-server": "^12.0.0",
+    "supertest": "^7.3.2"
+  },
+  "engines": {
+    "node": ">=22.13.0"
   }
 }

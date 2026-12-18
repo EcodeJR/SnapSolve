@@ -1,0 +1,13 @@
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*
+!**/.env.example
+**/.vercel/
+**/test-results/
+**/test-results-offline/
+**/playwright-report/
+*.log
+.DS_Store
+.test-tools/
+

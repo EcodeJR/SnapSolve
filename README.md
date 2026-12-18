@@ -1,142 +1,96 @@
-# SnapSolve - Your AI-Powered Study Assistant
+# SnapSolve
 
-<!-- ![SnapSolve Logo](./frontend/src/assets/logo.png) -->
+A visual study workspace: capture a question, confirm it, work through a hint, try a related problem, and review what needs practice.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Visit%20Site-blue)](https://snap-solve-ecodejr.vercel.app)
-[![License](https://img.shields.io/badge/license-MIT-green)](./LICENSE)
+## This build
 
-## 📚 Overview
+- Responsive public pages and a study shell with Today, Capture, Practice, Subjects, Library, Progress and Settings.
+- Typed or photographed questions, rotation/cropping, editable recognition, progressive hints and saved results.
+- Deterministic linear-equation solving, equivalent-step checks, transfer practice, a mistake notebook and scheduled review.
+- Contextual tutor conversations, structured guides, interactive quizzes and writing suggestions with reversible revisions.
+- Private source notes and local PDF text extraction with passage-linked answers.
+- Downloaded text/practice sets, offline attempts with deduplicated sync, expiring share links and export.
+- An invite-only classroom pilot for checked linear-equation assignments.
+- Revocable HttpOnly sessions, CSRF/origin checks, validation, bounded uploads, shared quotas and request idempotency.
+- Free beta with no payment flow, by the owner's decision.
 
-SnapSolve is an intelligent educational platform that combines AI-powered tools to enhance learning experiences. Whether you're studying complex topics, solving math problems, or analyzing text, SnapSolve provides comprehensive assistance through multiple features.
+General AI output remains AI-assisted. The automatic checker intentionally supports linear equations in x; it does not verify arbitrary mathematics, units or scientific claims.
 
-### Key Features
+## Local setup
 
-- 📸 **Image Analysis**: Upload images of problems or text for instant analysis
-- 💬 **AI Chat**: Engage with our AI tutor for detailed explanations
-- 📖 **Study Guide Generation**: Create comprehensive study materials
-- 📝 **Text Analysis**: Get in-depth analysis of written content
+Use Node.js 22.13 or newer (a maintained Node 22 release is recommended), npm, and a local or dedicated development MongoDB instance.
 
-## 🚀 Live Demo
+1. In backend, run npm ci.
+2. Copy backend/.env.example to backend/.env. Set a development database URI/name and a random secret. Never use a production database for development or tests.
+3. In frontend, run npm ci. The default API base is /api; Vite proxies it to localhost:3000.
+4. Run npm run dev in backend, then npm run dev in frontend.
+5. Open http://localhost:5173.
 
-Experience SnapSolve in action: [Live Demo](https://snap-solve-ecodejr.vercel.app)
+The backend port defaults to 3000. If you change it, update the development proxy in frontend/vite.config.js.
 
-## 🛠️ Technologies Used
+AI_API_KEY and AI_MODEL are optional for checked algebra and required for recognition, general explanations, chat, guides, source questions and writing coaching. The example uses Gemini 3.5 Flash-Lite, which supports image input and structured output ([Google model documentation](https://docs.cloud.google.com/gemini/platform/models/gemini/3-5-flash-lite)). The adapter reads the model from the environment. Real provider calls are excluded from automated tests.
 
-- **Frontend**:
-  - React.js
-  - TailwindCSS
-  - Axios
-  - React Router
+The previous local gemini-2.0-flash-001 setting returned 404. A controlled structured-text check passed with gemini-3.5-flash-lite; only AI_MODEL was changed in the local environment. Hosted environment variables still need updating separately. Run node scripts/list-ai-models.cjs in backend for a read-only model list. Run node scripts/verify-ai.cjs only when you intend to make a small live provider request; it may incur a provider charge. Neither utility connects to your study database.
 
-- **Backend**:
-  - Node.js
-  - Express.js
-  - MongoDB
-  - Google AI API
+Configure EMAIL_USER and EMAIL_PASS for recovery, verification and support. Recovery responses remain neutral if delivery fails; logs report the failure without the address or token.
 
-## 🏗️ Project Structure
+Generate a secret locally with node backend/generate.js, then save it in the backend environment. Never commit it or expose it in frontend variables.
 
-```
-SnapSolve/
-├── frontend/              # React frontend application
-│   ├── src/
-│   │   ├── components/    # Reusable components
-│   │   ├── pages/        # Page components
-│   │   └── utils/        # Utility functions
-│   └── public/           # Static files
-└── backend/              # Node.js backend server
-    ├── routes/          # API routes
-    ├── ai/             # AI integration
-    └── db/             # Database configuration
-```
+## Verification
 
-## 🚦 Getting Started
+    cd backend
+    npm test
+    cd ../frontend
+    npm run lint
+    npm run build
+    npm run test:e2e
+    npx playwright test --config playwright.production.config.js
 
-### Prerequisites
+Backend tests start an isolated temporary MongoDB instance and never use MONGODB_URI. The test runner downloads a pinned test binary on first use. Set MONGOMS_SYSTEM_BINARY to a compatible local mongod executable or MONGOMS_VERSION to an available test version when necessary. Set MONGOMS_DISABLE_POSTINSTALL=1 before npm ci to avoid an installation-time database download.
 
-- Node.js (v14 or higher)
-- MongoDB
-- Google AI API Key
-- npm or yarn
+Browser tests use installed Google Chrome locally. To use the bundled browser, set PLAYWRIGHT_CHANNEL=chromium and run npx playwright install chromium. Browser tests use fixture API responses; they do not send mail or paid model requests. CI runs both suites.
 
-### Installation
+## Deployment
 
-1. **Clone the repository**
-```bash
-git clone https://github.com/EcodeJR/snapsolve.git
-cd snapsolve
-```
+Use the repository root as the Vercel project root for the combined deployment in root vercel.json. The same origin serves the frontend and routes /api/* to Express. The handler strips the /api prefix. Set backend variables in the host and use the actual HTTPS frontend origin as FRONTEND_URL_PROD.
 
-2. **Set up the backend**
-```bash
-cd backend
-npm install
-```
+For another host, use createApp(db) from backend/app.js or run npm start as a persistent process. Route /api through a same-origin proxy. Do not put the frontend and cookie-authenticated API on unrelated sites without redesigning and testing session/CSRF behavior. Do not set a broad cookie domain. Configure TRUST_PROXY_HOPS only after confirming the hosting proxy chain.
 
-Create a `.env` file in the backend directory:
-```env
-PORT=8080
-MONGODB_URI=your_mongodb_uri
-AI_API_KEY=your_google_ai_api_key
-JWT_SECRET_KEY=your_jwt_secret
-```
+Set provider-side spend limits in Google as a second control. Application defaults cap generation requests at 500 globally/day, 30 per account/day, five per guest IP/day, and one in-flight request per identity. Checked solve requests also use these generation quotas; practice answer checking does not. Quotas are shared across instances in MongoDB. Images are limited to 4 MB and 20 megapixels, then normalized. This leaves multipart headroom under Vercel's default 4.5 MB request limit ([host guidance](https://vercel.com/docs/errors/function_payload_too_large)). Validate the full request/function limits in staging.
 
-3. **Set up the frontend**
-```bash
-cd frontend
-npm install
-```
+The deployment configuration, HTTPS session behavior, model access, email delivery and real-device camera behavior need staging verification before public release. This implementation is not automatically deployed.
 
-Create a `.env` file in the frontend directory:
-```env
-VITE_NODE_ENV=development
-VITE_API_URL_DEV=http://localhost:8080
-VITE_API_URL_PROD=your_production_api_url
-```
+Backend health endpoints are /health/live and /health/ready, or /api/health/* through the frontend proxy.
 
-### Running the Application
+## Data and migrations
 
-1. **Start the backend server**
-```bash
-cd backend
-npm run dev
-```
+New data uses owned artifacts, conversations/messages, attempts, mistakes, reviews, subjects and sources. Private images use MongoDB GridFS with ownership checks and bounded normalization. Back up and restrict access to MongoDB. A separate object-storage adapter can be added if storage economics require it.
 
-2. **Start the frontend development server**
-```bash
-cd frontend
-npm run dev
-```
+Existing data is preserved. Test migrations against a backup/staging copy first:
 
-The application will be available at `http://localhost:5173`
+    cd backend
+    npm run migrate
 
-## 🤝 Contributing
+After backup and review, set MONGODB_DB explicitly and apply:
 
-We welcome contributions! Please follow these steps:
+    npm run migrate -- --apply --database=YOUR_EXPLICIT_DATABASE_NAME
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+The default is a dry-run. Apply requires the database argument to match MONGODB_DB. Duplicate normalized emails stop migration for manual ownership resolution. Historical dates are preserved; imported material is explicitly unverified. Original collections are retained and included in account exports; account deletion clears both old and new owned records. Importing a legacy quiz does not certify it as relevant. The old date-overwrite script was retired.
 
-## 📄 License
+Run npm run cleanup for a dry-run of abandoned pending image cleanup. Apply is guarded in the same way as migration. Configure recurring cleanup only after reviewing the dry-run. Account deletion clears owned content and class records; interrupted deletions can be resumed through the cleanup utility.
 
-This project is licensed under the MIT License - see the [LICENSE](./LICENSE) file for details.
+## Privacy and limitations
 
-## 👥 Contact
+- Student content and images are not logged by default. Logs contain request references and generation timing/token counts.
+- PDFs are parsed locally; only confirmed extracted text is saved. Scanned or encrypted PDFs may need transcription or image capture.
+- Session drafts and explicitly downloaded text/practice sets live in browser storage. A minimal cached display profile supports signed-in offline review within the current browser session; it grants no server access. The service worker excludes cloud API responses and private images.
+- Signing out clears local personal study storage. Exported files remain under the user's control.
+- Anyone with a share token can view its snapshot until seven-day expiry or revocation; original images are excluded.
+- Progress separates assisted and independent attempts and does not predict exam readiness.
+- The classroom feature is a technical pilot. Educational review, learner interviews, market-specific privacy review and permission to enroll minors remain external release work.
 
-EcodeJR - [@EcodeJR](https://twitter.com/EcodeJR)
+See [the audit](PROJECT_AUDIT_AND_REDESIGN.md) for task status and [implementation status](IMPLEMENTATION_STATUS.md) for verification and remaining release work.
 
-Project Link: [https://github.com/EcodeJR/snapsolve](https://github.com/EcodeJR/snapsolve)
+## License
 
-## 🙏 Acknowledgments
-
-- [Google AI API](https://ai.google.dev/)
-- [React.js](https://reactjs.org/)
-- [TailwindCSS](https://tailwindcss.com/)
-- All contributors and supporters
-
----
-
-Made with ❤️ by [EcodeJR](https://github.com/EcodeJR)
+MIT. See [LICENSE](LICENSE).

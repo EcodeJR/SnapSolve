@@ -1,75 +1,78 @@
-import Home from './pages/Home';
-import SignInPage from './pages/SignInPage';
-import SignUpPage from './pages/SignUpPage';
-import Dashboard from './pages/Dashboard';
-import 'react-toastify/dist/ReactToastify.css';
-import { ToastContainer } from 'react-toastify';
-
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import NotFound from './pages/NotFound';
-import PrivacyPolicy from './pages/PrivacyPolicy';
-import Rules from './pages/Rules';
-import LoadingPage from './components/LoadingPage.jsx';
-import { useState } from 'react';
-import ForgotPassword from './pages/ForgotPassword';
-import ResetPassword from './pages/ResetPassword';
-import CookieConsent from './components/CookieConsent';
-function App() {
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
-
+import { lazy, Suspense, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Providers } from './app/context';
+const PublicPages = lazy(() => import('./app/PublicPages'));
+const AuthPage = lazy(() => import('./app/AuthPage'));
+const Shell = lazy(() => import('./app/Shell'));
+const Workspace = lazy(() => import('./app/Workspace'));
+const Library = lazy(() => import('./app/Library'));
+const StudyTools = lazy(() => import('./app/StudyTools'));
+const Learning = lazy(() => import('./app/Learning'));
+const Settings = lazy(() => import('./app/Settings'));
+const Subjects = lazy(() => import('./app/Subjects'));
+const Classes = lazy(() => import('./app/Classes'));
+function RouteEffects() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+    document.title =
+      'SnapSolve · ' +
+      (pathname.includes('/app') ? 'Your study space' : 'Understand your next step');
+  }, [pathname]);
+  return null;
+}
+export default function App() {
   return (
-    <>
-      {!isLoaded && <LoadingPage setIsLoaded={setIsLoaded} />}
-      {isLoaded && (
-        <>
-            {/* Cookie consent outside BrowserRouter */}
-            <CookieConsent darkMode={darkMode} />
-            <ToastContainer
-            position="top-right"
-            autoClose={3000}
-            hideProgressBar={false}
-            newestOnTop={true}
-            closeOnClick
-            rtl={false}
-            pauseOnFocusLoss
-            draggable
-            pauseOnHover
-            theme={darkMode ? "dark" : "light"}
-          />
-        <div className="flex flex-col min-h-screen overflow-hidden">
-          {/* Background section */}
-          <div className='fixed inset-0 bg-gradient-to-br from-white via-purple-50 to-yellow-50 font-[Montserrat Alternates]'>
-            <div className='absolute inset-0'>
-              <div className='absolute top-[20%] left-[10%] w-[40vw] h-[40vh] bg-purple-200/30 rounded-full mix-blend-multiply filter blur-[80px]'></div>
-              <div className='absolute bottom-[20%] right-[10%] w-[40vw] h-[40vh] bg-yellow-200/30 rounded-full mix-blend-multiply filter blur-[80px]'></div>
-            </div>
-          </div>
-
-          {/* Main content */}
-          <main className={`relative flex-1 z-10 ${darkMode ? 'dark' : ''}`}>
-            <div className="min-h-screen backdrop-blur-sm">
-              
-              <BrowserRouter>
-                <Routes>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/signin" element={<SignInPage />} />
-                  <Route path="/signup" element={<SignUpPage />} />
-                  <Route path="/dashboard" element={<Dashboard />} />
-                  <Route path="/privacy_policy" element={<PrivacyPolicy />} />
-                  <Route path="/rules" element={<Rules />} />
-                  <Route path="/forgot-password" element={<ForgotPassword />} />
-                  <Route path="/reset-password/:token" element={<ResetPassword />} />
-                  <Route path="*" element={<NotFound />} />
-                </Routes>
-              </BrowserRouter>
-            </div>
-          </main>
-        </div>
-        </>
-      )}
-    </>
+    <BrowserRouter>
+      <Providers>
+        <a className="skip-link" href="#content">
+          Skip to content
+        </a>
+        <RouteEffects />
+        <Suspense
+          fallback={
+            <main id="content" className="route-loading" role="status">
+              Opening your study space…
+            </main>
+          }
+        >
+          <Routes>
+            <Route path="/" element={<PublicPages page="home" />} />
+            <Route path="/privacy" element={<PublicPages page="privacy" />} />
+            <Route path="/guidelines" element={<PublicPages page="guidelines" />} />
+            <Route path="/help" element={<PublicPages page="help" />} />
+            <Route path="/privacy_policy" element={<Navigate replace to="/privacy" />} />
+            <Route path="/rules" element={<Navigate replace to="/guidelines" />} />
+            {[
+              'signin',
+              'signup',
+              'forgot-password',
+              'reset-password/:token',
+              'verify-email/:token',
+            ].map((path) => (
+              <Route key={path} path={'/' + path} element={<AuthPage />} />
+            ))}
+            <Route path="/dashboard" element={<Navigate replace to="/app" />} />
+            <Route path="/app" element={<Shell />}>
+              <Route index element={<Learning page="today" />} />
+              <Route path="capture" element={<Workspace />} />
+              <Route path="problems/:id" element={<Workspace />} />
+              <Route path="library" element={<Library />} />
+              <Route path="tutor/:id?" element={<StudyTools tool="tutor" />} />
+              <Route path="study/:id?" element={<StudyTools tool="study" />} />
+              <Route path="writing/:id?" element={<StudyTools tool="writing" />} />
+              <Route path="practice" element={<Learning page="practice" />} />
+              <Route path="progress" element={<Learning page="progress" />} />
+              <Route path="settings" element={<Settings />} />
+              <Route path="subjects/:id?" element={<Subjects />} />
+              <Route path="sources/:id" element={<Subjects source />} />
+              <Route path="classes/:id?" element={<Classes />} />
+            </Route>
+            <Route path="/share/:token" element={<PublicPages page="share" />} />
+            <Route path="*" element={<PublicPages page="404" />} />
+          </Routes>
+        </Suspense>
+      </Providers>
+    </BrowserRouter>
   );
 }
-
-export default App

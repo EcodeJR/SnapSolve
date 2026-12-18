@@ -1,0 +1,11 @@
+{
+ "version":2,
+ "builds":[{"src":"frontend/package.json","use":"@vercel/static-build","config":{"distDir":"dist"}},{"src":"backend/app.js","use":"@vercel/node"}],
+ "routes":[
+  {"src":"/api/(.*)","dest":"/backend/app.js"},
+  {"src":"/(sw\\.js|asset-manifest\\.json|manifest\\.webmanifest|icon\\.svg)","dest":"/frontend/$1","headers":{"Cache-Control":"no-cache"}},
+  {"src":"/assets/(.*)","dest":"/frontend/assets/$1","headers":{"Cache-Control":"public, max-age=31536000, immutable"}},
+  {"handle":"filesystem"},
+  {"src":"/(.*)","dest":"/frontend/index.html"}
+ ]
+}
