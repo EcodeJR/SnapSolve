@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Providers } from './app/context';
+import LoadingScreen from './app/LoadingScreen';
 const PublicPages = lazy(() => import('./app/PublicPages'));
 const AuthPage = lazy(() => import('./app/AuthPage'));
 const Shell = lazy(() => import('./app/Shell'));
@@ -29,13 +30,7 @@ export default function App() {
           Skip to content
         </a>
         <RouteEffects />
-        <Suspense
-          fallback={
-            <main id="content" className="route-loading" role="status">
-              Opening your study space…
-            </main>
-          }
-        >
+        <Suspense fallback={<LoadingScreen />}>
           <Routes>
             <Route path="/" element={<PublicPages page="home" />} />
             <Route path="/privacy" element={<PublicPages page="privacy" />} />

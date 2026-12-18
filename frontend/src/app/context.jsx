@@ -66,9 +66,13 @@ export function Providers({ children }) {
   }, [refresh]);
   useEffect(() => {
     const query = matchMedia('(prefers-color-scheme: dark)');
-    const update = () =>
-      (document.documentElement.dataset.theme =
-        theme === 'system' ? (query.matches ? 'dark' : 'light') : theme);
+    const update = () => {
+      const active = theme === 'system' ? (query.matches ? 'dark' : 'light') : theme;
+      document.documentElement.dataset.theme = active;
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute('content', active === 'dark' ? '#191214' : '#8f2635');
+    };
     update();
     query.addEventListener('change', update);
     localStorage.setItem('theme', theme);

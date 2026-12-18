@@ -108,9 +108,14 @@ export default function AuthPage() {
         <span className="muted">A study space built for understanding.</span>
       </aside>
       <main id="content" className="auth-form">
-        <Link className="back-link" to="/">
-          <FiArrowLeft /> Back to SnapSolve
-        </Link>
+        <div className="auth-header">
+          <div className="auth-mobile-brand">
+            <Brand />
+          </div>
+          <Link className="back-link" to="/">
+            <FiArrowLeft /> Back to SnapSolve
+          </Link>
+        </div>
         <div className="auth-card">
           <p className="eyebrow">WELCOME TO SNAPSOLVE</p>
           <h1>{title}</h1>

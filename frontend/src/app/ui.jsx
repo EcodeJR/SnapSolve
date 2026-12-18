@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState, useId, useCallback, lazy, Suspense } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import PropTypes from 'prop-types';
+import logo from '../assets/snapsolveLogo.png';
 const MathRenderer = lazy(() => import('./MathRenderer'));
 export function Brand() {
   return (
-    <Link to="/" className="brand">
-      <span className="brand-mark" aria-hidden="true">
-        s<span>·</span>
-      </span>
-      snap<span>solve</span>
+    <Link to="/" className="brand" aria-label="SnapSolve home">
+      <img className="brand-logo" src={logo} alt="" aria-hidden="true" width="56" height="56" />
+      <span className="brand-name">SnapSolve</span>
     </Link>
   );
 }

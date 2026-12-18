@@ -7,13 +7,49 @@
       name="description"
       content="Bring a question. Find the missing step. Build the confidence to solve the next one yourself with SnapSolve."
     />
-    <meta name="theme-color" content="#6941c6" />
-    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <meta name="theme-color" content="#8f2635" />
+    <link rel="icon" type="image/png" href="/snapsolveLogo.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>SnapSolve · Understand your next step</title>
+    <style>
+      html {
+        background: #fbf6f3;
+        color: #2d2225;
+      }
+      html[data-theme='dark'] {
+        background: #191214;
+        color: #f8edef;
+      }
+    </style>
+    <script>
+      try {
+        const preference = localStorage.getItem('theme');
+        document.documentElement.dataset.theme =
+          preference === 'dark' ||
+          (preference !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+            ? 'dark'
+            : 'light';
+      } catch {
+        document.documentElement.dataset.theme = 'light';
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="route-loading" role="status" aria-live="polite" aria-busy="true">
+        <div class="loading-card">
+          <img
+            class="loading-logo"
+            src="/snapsolveLogo.png"
+            alt="SnapSolve"
+            width="156"
+            height="156"
+          />
+          <p class="loading-caption">Preparing your study space…</p>
+          <div class="loading-track" aria-hidden="true"><span></span></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
