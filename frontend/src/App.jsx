@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Providers } from './app/context';
 import LoadingScreen from './app/LoadingScreen';
+const StudyGuide = lazy(() => import('./app/StudyGuide'));
 const PublicPages = lazy(() => import('./app/PublicPages'));
 const AuthPage = lazy(() => import('./app/AuthPage'));
 const Shell = lazy(() => import('./app/Shell'));
@@ -59,6 +60,7 @@ export default function App() {
               <Route path="practice" element={<Learning page="practice" />} />
               <Route path="progress" element={<Learning page="progress" />} />
               <Route path="settings" element={<Settings />} />
+              <Route path="guide" element={<StudyGuide />} />
               <Route path="subjects/:id?" element={<Subjects />} />
               <Route path="sources/:id" element={<Subjects source />} />
               <Route path="classes/:id?" element={<Classes />} />

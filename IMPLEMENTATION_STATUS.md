@@ -150,3 +150,15 @@ Each row below is partially complete, not silently checked off.
 - [x] Verified both frontend lint/build checks, 50 backend tests, and 14 admin browser workflows across desktop/mobile, including route accessibility checks. Browser screenshots use synthetic fixture data; no production accounts or provider calls are involved.
 - [ ] Hosted rollout and first-owner grant remain deployment steps; no production accounts, data, mail or provider calls were changed by local implementation.
 
+## Welcome email and dashboard onboarding
+
+- [x] Send a personalized, branded welcome email during successful signup, with the original logo, plain-text fallback, quick-start instructions and a link into the tour.
+- [x] Preserve signup/session success if the mail provider fails; log welcome delivery metadata through the existing mail event system. Sign-in and duplicate signup do not send another welcome.
+- [x] Add a five-step first-visit tour for new accounts, with keyboard support, step navigation, skip, resume and replay. Keep navigation visible while long feature descriptions scroll; respect reduced-motion preferences.
+- [x] Add a searchable Study guide for 18 pages/features, grouped by purpose, with instructions, navigation links and accurate limitations.
+- [x] Add contextual Page help, desktop/mobile guide navigation, and Settings links to read the guide or replay the tour.
+- [x] Validate and save completion/dismissal to the authenticated account; retain device progress and dismissal if cloud sync fails. Existing accounts and guests can opt into the guide without a forced tour.
+- [x] Backend validation: all 60 tests passed with isolated MongoDB and mock mail, including welcome delivery, provider failure, duplicate signup/sign-in behavior, preference validation and account isolation.
+- [x] Document SMTP/origin configuration and release steps in README.md and backend/.env.example.
+- [ ] Deploy backend/frontend and confirm welcome delivery with a controlled signup. No production emails or database changes were made during implementation.
+

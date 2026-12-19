@@ -526,3 +526,13 @@ The most valuable redesign is the one that makes the student's understanding vis
 ## Independent admin follow-up
 
 - [x] Implement the independently deployable admin workspace in root `admin`, with real backend permissions and controls for users, team access, sessions, AI, email, support, content, classrooms, operational settings, audit and system health. Detailed completion and deployment steps are tracked in [ADMIN_IMPLEMENTATION.md](ADMIN_IMPLEMENTATION.md).
+
+## Welcome and onboarding follow-up
+
+- [x] Send every newly created account a branded welcome email with practical first steps and a dashboard tour link. Preserve the account when delivery fails and record delivery metadata.
+- [x] Provide a first-visit, five-step dashboard tour with skip, progress, completion and replay controls.
+- [x] Explain all dashboard tabs and supporting tools in a permanent, searchable Study guide, with concrete steps and links.
+- [x] Make guidance discoverable from desktop/mobile navigation, Settings and contextual Page help.
+- [x] Persist onboarding choices per account, with device storage for in-progress steps and failed-sync fallback.
+- [x] Use the existing burgundy theme and original logo, support light/dark mode, keyboard controls and reduced motion. Detailed validation and release tracking are in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
+- [ ] Confirm production welcome delivery after deploying the backend and learner frontend.

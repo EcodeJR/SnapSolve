@@ -8,6 +8,7 @@ async function sendMail(options) {
     event = await db.collection("mailEvents").insertOne({
       to: options.to,
       subject: options.subject,
+      ...(options.category ? { category: options.category } : {}),
       status: "pending",
       createdAt: new Date(),
       expiresAt: new Date(Date.now() + 30 * 86400000),

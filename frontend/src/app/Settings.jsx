@@ -64,6 +64,16 @@ export default function Settings() {
       )}
       <div className="settings-layout">
         <section className="panel stack">
+          <h2>Getting started</h2>
+          <p>Find out what every tab does, or take the quick tour again.</p>
+          <div className="button-row">
+            <Link className="button" to="/app/guide">
+              Open Study guide
+            </Link>
+            <Link className="button" to="/app/guide?tour=1">
+              Replay welcome tour
+            </Link>
+          </div>
           <h2>
             <FiSettings /> Appearance
           </h2>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Link, Outlet } from 'react-router-dom';
+import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import {
   FiHome,
   FiCamera,
@@ -10,9 +10,13 @@ import {
   FiPlus,
   FiArrowUpRight,
   FiMenu,
+  FiHelpCircle,
 } from 'react-icons/fi';
 import { Brand, Dialog } from './ui';
 import { useAuth } from './context';
+import WelcomeTour from './WelcomeTour';
+import useWelcomeTour from './useWelcomeTour';
+import { featureForPath } from './guide-content';
 const links = [
   ['', 'Today', FiHome],
   ['capture', 'Capture', FiCamera],
@@ -22,7 +26,11 @@ const links = [
   ['progress', 'Progress', FiTrendingUp],
 ];
 export default function Shell() {
-  const { user, connectionError } = useAuth();
+  const { user, connectionError, refresh } = useAuth();
+  const { pathname } = useLocation(),
+    feature = featureForPath(pathname);
+  const welcome = useWelcomeTour(user, refresh);
+  const [pageHelp, setPageHelp] = useState(false);
   const [menu, setMenu] = useState(false),
     [newMenu, setNewMenu] = useState(false);
   const navigation = (
@@ -62,6 +70,10 @@ export default function Shell() {
           <Link to="/help">
             Help & feedback <FiArrowUpRight />
           </Link>
+          <NavLink to="/app/guide">
+            <FiBookOpen />
+            Study guide
+          </NavLink>
         </div>
       </aside>
       <div className="study-main">
@@ -77,6 +89,16 @@ export default function Shell() {
             Your study space <span>/</span> <strong>One step at a time</strong>
           </span>
           <div className="topbar-account">
+            {pathname !== '/app/guide' && (
+              <button
+                className="icon-button"
+                onClick={() => setPageHelp(true)}
+                aria-label="Page help"
+                title={'About ' + feature.name}
+              >
+                <FiHelpCircle />
+              </button>
+            )}
             <span className="connection-dot" />
             <span>{user ? user.name : 'Guest workspace'}</span>
             {!user && (
@@ -92,6 +114,18 @@ export default function Shell() {
           </div>
         </header>
         <main id="content" className="workspace-content">
+          {welcome.notice && (
+            <div className="notice guide-sync-notice" role="status">
+              <p>{welcome.notice}</p>
+              <button
+                className="icon-button"
+                aria-label="Dismiss guide notice"
+                onClick={welcome.clearNotice}
+              >
+                ×
+              </button>
+            </div>
+          )}
           {connectionError && (
             <div className="notice" role="status">
               Cloud connection unavailable. Samples and downloaded review sets still work.
@@ -113,6 +147,12 @@ export default function Shell() {
             <Link to="/app/settings" onClick={() => setMenu(false)}>
               Settings
             </Link>
+            <Link to="/app/guide" onClick={() => setMenu(false)}>
+              Study guide
+            </Link>
+            <Link to="/help" onClick={() => setMenu(false)}>
+              Help & feedback
+            </Link>
           </nav>
         </Dialog>
       )}
@@ -131,6 +171,35 @@ export default function Shell() {
                 <FiArrowUpRight />
               </Link>
             ))}
+          </div>
+        </Dialog>
+      )}
+      {welcome.tour && (
+        <WelcomeTour
+          step={welcome.tour.step}
+          onStep={welcome.onStep}
+          onClose={welcome.onClose}
+          onComplete={welcome.onComplete}
+        />
+      )}
+      {pageHelp && (
+        <Dialog title={'About ' + feature.name} onClose={() => setPageHelp(false)}>
+          <div className="page-guide">
+            <p>{feature.purpose}</p>
+            <p className="guide-location">Find it: {feature.where}</p>
+            <ol>
+              {feature.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            {feature.note && <p className="guide-note">{feature.note}</p>}
+            <Link
+              className="button primary"
+              to={'/app/guide#guide-' + feature.id}
+              onClick={() => setPageHelp(false)}
+            >
+              Explore the full Study guide <FiArrowUpRight />
+            </Link>
           </div>
         </Dialog>
       )}

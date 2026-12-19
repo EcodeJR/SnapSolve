@@ -1136,18 +1136,16 @@ module.exports = function mainRoutes(db) {
         req.body,
       );
       if (!input.website) {
-        const ticket = await db
-          .collection("supportTickets")
-          .insertOne({
-            name: input.name,
-            email: input.email,
-            message: input.message,
-            topic: input.topic || "Question",
-            owner: req.owner || null,
-            status: "open",
-            createdAt: new Date(),
-            expiresAt: new Date(Date.now() + 180 * 86400000),
-          });
+        const ticket = await db.collection("supportTickets").insertOne({
+          name: input.name,
+          email: input.email,
+          message: input.message,
+          topic: input.topic || "Question",
+          owner: req.owner || null,
+          status: "open",
+          createdAt: new Date(),
+          expiresAt: new Date(Date.now() + 180 * 86400000),
+        });
         await sendMail({
           to: process.env.EMAIL_USER,
           replyTo: input.email,
@@ -1201,6 +1199,14 @@ module.exports = function mainRoutes(db) {
               lowData: z.boolean().optional(),
               goal: text(500).optional(),
               onboarded: z.boolean().optional(),
+              onboarding: z
+                .object({
+                  version: z.literal(1),
+                  status: z.enum(["new", "dismissed", "completed"]),
+                  step: z.number().int().min(0).max(4),
+                })
+                .strict()
+                .optional(),
             })
             .optional(),
         }),

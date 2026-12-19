@@ -71,6 +71,109 @@ function change(admin, path, body, method = "post") {
     .set("X-CSRF-Token", admin.csrf)
     .send(body);
 }
+test("signup sends one branded welcome and persists validated onboarding choices", async () => {
+  const nodemailer = require("nodemailer"),
+    original = nodemailer.createTransport;
+  const messages = [];
+  nodemailer.createTransport = () => ({
+    sendMail: async (message) => {
+      messages.push(message);
+      return { rejected: [] };
+    },
+  });
+  process.env.EMAIL_USER = "sender@example.test";
+  process.env.EMAIL_PASS = "fixture-only";
+  try {
+    const agent = request.agent(app),
+      email = "welcome@example.test";
+    const signup = await agent
+      .post("/auth/signup")
+      .send({ email, password, username: "Sam" })
+      .expect(201);
+    assert.deepEqual(signup.body.user.preferences.onboarding, {
+      version: 1,
+      status: "new",
+      step: 0,
+    });
+    assert.equal(messages.length, 1);
+    assert.equal(messages[0].to, email);
+    assert.match(messages[0].subject, /Welcome to SnapSolve/);
+    assert.match(messages[0].text, /Sam/);
+    assert.match(messages[0].html, /\/app\/guide\?tour=1/);
+    assert.match(messages[0].html, /cid:snapsolve-brand-logo/);
+    assert.equal(
+      (await db.collection("mailEvents").findOne({ category: "welcome" }))
+        .status,
+      "accepted",
+    );
+    const other = await seed(null, "other@example.test");
+    await agent
+      .patch("/main/settings")
+      .set("X-CSRF-Token", signup.body.csrf)
+      .send({
+        preferences: {
+          onboarding: { version: 1, status: "completed", step: 4 },
+        },
+      })
+      .expect(200);
+    const me = await agent.get("/auth/me").expect(200);
+    assert.equal(me.body.user.preferences.onboarding.status, "completed");
+    assert.equal(
+      (await db.collection("users").findOne({ _id: other._id })).preferences,
+      undefined,
+    );
+    for (const onboarding of [
+      { version: 1, status: "completed", step: 5 },
+      { version: 2, status: "completed", step: 4 },
+      { version: 1, status: "invalid", step: 0 },
+      { version: 1, status: "completed", step: 4, role: "owner" },
+    ])
+      await agent
+        .patch("/main/settings")
+        .set("X-CSRF-Token", signup.body.csrf)
+        .send({ preferences: { onboarding } })
+        .expect(400);
+    await request(app)
+      .post("/auth/signup")
+      .send({ email, password })
+      .expect(409);
+    await request(app)
+      .post("/auth/signin")
+      .send({ email, password })
+      .expect(200);
+    assert.equal(messages.length, 1);
+  } finally {
+    nodemailer.createTransport = original;
+    delete process.env.EMAIL_USER;
+    delete process.env.EMAIL_PASS;
+  }
+});
+test("welcome provider failure preserves the created account and session", async () => {
+  const nodemailer = require("nodemailer"),
+    original = nodemailer.createTransport;
+  nodemailer.createTransport = () => ({
+    sendMail: async () => {
+      throw new Error("provider unavailable");
+    },
+  });
+  process.env.EMAIL_USER = "sender@example.test";
+  process.env.EMAIL_PASS = "fixture-only";
+  try {
+    const agent = request.agent(app),
+      email = "mail-failure@example.test";
+    await agent.post("/auth/signup").send({ email, password }).expect(201);
+    const me = await agent.get("/auth/me").expect(200);
+    assert.equal(me.body.user.email, email);
+    const event = await db.collection("mailEvents").findOne({ to: email });
+    assert.equal(event.category, "welcome");
+    assert.equal(event.status, "failed");
+    assert.equal(event.code, "MAIL_PROVIDER");
+  } finally {
+    nodemailer.createTransport = original;
+    delete process.env.EMAIL_USER;
+    delete process.env.EMAIL_PASS;
+  }
+});
 test("admin authentication isolates cookies, rejects ordinary accounts and disallowed origins", async () => {
   await request(app).get("/admin/overview").expect(401);
   const learner = await seed(null);
@@ -570,14 +673,12 @@ test("campaign processing resumes, sends privately once per address, skips chang
   const deliver = async (options) => {
     sent.push(options);
   };
-  await db
-    .collection("users")
-    .insertOne({
-      _id: new ObjectId("000000000000000000000001"),
-      email: "late@example.test",
-      passwordHash,
-      createdAt: new Date(Date.now() + 60000),
-    });
+  await db.collection("users").insertOne({
+    _id: new ObjectId("000000000000000000000001"),
+    email: "late@example.test",
+    passwordHash,
+    createdAt: new Date(Date.now() + 60000),
+  });
   await service.processCampaign(db, value, deliver); // prepare the deduplicated snapshot
   assert.equal(
     await db.collection("mailRecipients").countDocuments({ campaignId: value }),

@@ -13,8 +13,17 @@ A visual study workspace: capture a question, confirm it, work through a hint, t
 - An invite-only classroom pilot for checked linear-equation assignments.
 - Revocable HttpOnly sessions, CSRF/origin checks, validation, bounded uploads, shared quotas and request idempotency.
 - Free beta with no payment flow, by the owner's decision.
+- Branded signup welcome emails, a first-visit tour, a searchable Study guide and contextual help for dashboard pages.
 
 General AI output remains AI-assisted. The automatic checker intentionally supports linear equations in x; it does not verify arbitrary mathematics, units or scientific claims.
+
+## Welcome and onboarding
+
+New signups receive a personalized welcome email using the existing SnapSolve HTML template, original logo and plain-text fallback. The email links to `/app/guide?tour=1`. Configure `EMAIL_USER`, `EMAIL_PASS` (the sender's Gmail app password) and `FRONTEND_URL_PROD` on the backend deployment. The backend attempts delivery during signup; provider failures are recorded in mail delivery metadata and never prevent the created account from signing in. Provider acceptance does not guarantee inbox placement, and failed welcome messages are not automatically retried.
+
+New accounts start with a five-step dashboard tour. The searchable Study guide explains 18 pages/features and includes instructions, locations and links. It is available from the desktop sidebar, mobile navigation and Settings; the topbar Page help button explains the current workspace page. Users can skip or replay the tour. In-progress steps are saved on the device; completion/dismissal also syncs to the signed-in account. If syncing fails, the local choice still prevents repeated popups. Existing accounts are not forced into onboarding; they can open the guide or replay the tour themselves. Guests can explore both without creating an account.
+
+Deploy both `backend` and `frontend` to release this feature. No database migration or admin redeployment is required. Welcome email tests use a mock sender; verify production delivery using a controlled signup after deployment.
 
 ## Local setup
 

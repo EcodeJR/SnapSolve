@@ -56,6 +56,7 @@ module.exports = function authRoutes(db) {
         username: input.username || input.email.split("@")[0],
         passwordHash: await bcrypt.hash(input.password, 12),
         createdAt: new Date(),
+        preferences: { onboarding: { version: 1, status: "new", step: 0 } },
       };
       try {
         user._id = (await db.collection("users").insertOne(user)).insertedId;
@@ -69,6 +70,18 @@ module.exports = function authRoutes(db) {
         throw error;
       }
       const csrf = await issueSession(db, res, user);
+      // Await delivery inside the hosted request; a failed welcome email must
+      // never turn an already-created account into a failed signup.
+      try {
+        await sendMail(require("../lib/welcome-email").welcomeMessage(user));
+      } catch {
+        console.warn(
+          JSON.stringify({
+            event: "welcome_delivery_failed",
+            requestId: req.requestId,
+          }),
+        );
+      }
       res.status(201).json({ user: publicUser(user), csrf });
     }),
   );
